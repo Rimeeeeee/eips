@@ -350,9 +350,25 @@ fn decode_bounded_integer<T: Decodable>(
     })
 }
 
+/// Returns whether a SENDER frame must execute before any frame could approve it.
+/// Sender frames inside an atomic batch may be skipped, so this is only a sufficient check.
+pub fn has_unapprovable_sender(frames: &[Frame]) -> bool {
+    let mut can_approve = false;
+    for (index, frame) in frames.iter().enumerate() {
+        if frame.mode == FrameMode::Sender
+            && (index == 0 || !frames[index - 1].is_atomic_batch())
+            && !can_approve
+        {
+            return true;
+        }
+        can_approve |= frame.allowed_scope().allows_execution();
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Frame, FrameMode, has_valid_assertion_suffix};
+    use super::*;
     use alloy_primitives::{Bytes, U256, address};
     use alloy_rlp::{Decodable, Encodable};
 
@@ -432,5 +448,24 @@ mod tests {
         assert!(has_valid_assertion_suffix(core::slice::from_ref(&assertion)));
         assert!(!has_valid_assertion_suffix(&[assertion.clone(), ordinary.clone()]));
         assert!(!has_valid_assertion_suffix(&[ordinary, assertion, Frame::default()]));
+    }
+    #[test]
+    fn unapprovable_sender_check_preserves_possibly_skipped_batches() {
+        let sender = Frame { mode: FrameMode::Sender, ..Default::default() };
+        assert!(has_unapprovable_sender(core::slice::from_ref(&sender)));
+        assert!(has_unapprovable_sender(&[Frame::default(), sender.clone()]));
+        assert!(!has_unapprovable_sender(&[
+            Frame { mode: FrameMode::Verify, flags: 2, ..Default::default() },
+            sender.clone()
+        ]));
+        assert!(!has_unapprovable_sender(&[
+            Frame { flags: crate::ATOMIC_BATCH_FLAG, ..Default::default() },
+            sender.clone()
+        ]));
+        assert!(has_unapprovable_sender(&[
+            Frame { flags: crate::ATOMIC_BATCH_FLAG, ..Default::default() },
+            sender.clone(),
+            sender
+        ]));
     }
 }
