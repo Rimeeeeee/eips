@@ -16,9 +16,15 @@ fn roundtrip<T: Serialize + DeserializeOwned + PartialEq + core::fmt::Debug>(val
 
 #[test]
 fn discriminants_use_quantities() {
-    for (i, mode) in [FrameMode::Default, FrameMode::Verify, FrameMode::Sender, FrameMode::Assert]
-        .into_iter()
-        .enumerate()
+    for (i, mode) in [
+        FrameMode::Default,
+        FrameMode::Verify,
+        FrameMode::Sender,
+        FrameMode::Proof,
+        FrameMode::Assert,
+    ]
+    .into_iter()
+    .enumerate()
     {
         assert_eq!(roundtrip(mode), json!(format!("0x{i:x}")));
     }

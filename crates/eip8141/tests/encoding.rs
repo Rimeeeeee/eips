@@ -102,8 +102,8 @@ fn invalid_discriminants_and_noncanonical_rlp() {
         assert!(FrameStatus::decode(&mut &*input).is_err());
         assert!(SignatureScheme::decode(&mut &*input).is_err());
     }
-    assert_eq!(FrameMode::try_from(3), Ok(FrameMode::Assert));
-    assert_eq!(FrameMode::try_from(4), Ok(FrameMode::Proof));
+    assert_eq!(FrameMode::try_from(3), Ok(FrameMode::Proof));
+    assert_eq!(FrameMode::try_from(4), Ok(FrameMode::Assert));
     assert_eq!(FrameMode::try_from(5), Err(Eip8141Error::InvalidMode(5)));
     assert!(FrameStatus::decode(&mut &[3u8][..]).is_err());
     assert!(SignatureScheme::decode(&mut &[3u8][..]).is_err());
