@@ -23,9 +23,9 @@ pub enum FrameMode {
     /// accepts it unconditionally, so callers must reject it otherwise.
     ///
     /// [EIP-7906]: https://eips.ethereum.org/EIPS/eip-7906
-    Assert = 3,
+    Assert = 4,
     /// Prove a claim in a pure verifier context before all other frames.
-    Proof = 4,
+    Proof = 3,
 }
 
 impl FrameMode {
@@ -60,8 +60,8 @@ impl FrameMode {
             0 => Some(Self::Default),
             1 => Some(Self::Verify),
             2 => Some(Self::Sender),
-            3 => Some(Self::Assert),
-            4 => Some(Self::Proof),
+            3 => Some(Self::Proof),
+            4 => Some(Self::Assert),
             _ => None,
         }
     }
@@ -369,7 +369,7 @@ pub fn has_unapprovable_sender(frames: &[Frame]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloy_primitives::{Bytes, U256, address};
+    use alloy_primitives::{Bytes, U256, address, hex};
     use alloy_rlp::{Decodable, Encodable};
 
     #[test]
@@ -423,15 +423,30 @@ mod tests {
 
     #[test]
     fn assertion_mode_encodes_as_eip7906_value() {
-        assert_eq!(u8::from(FrameMode::Assert), 3);
-        assert_eq!(FrameMode::try_from_u8(3), Some(FrameMode::Assert));
+        assert_eq!(u8::from(FrameMode::Assert), 4);
+        assert_eq!(FrameMode::try_from_u8(4), Some(FrameMode::Assert));
         assert!(FrameMode::Assert.is_assert());
         assert!(!FrameMode::Sender.is_assert());
 
         let mut encoded = Vec::new();
         FrameMode::Assert.encode(&mut encoded);
-        assert_eq!(encoded, [3]);
+        assert_eq!(encoded, [4]);
         assert_eq!(FrameMode::decode(&mut encoded.as_slice()), Ok(FrameMode::Assert));
+    }
+
+    #[test]
+    fn proof_frame_decodes_from_eip8141_hash_vector() {
+        // The proof frame of the `empty-proof` vector in EIP-8141's
+        // `transaction-hash-vectors.json`.
+        let raw = hex!(
+            "f85f0380942222222222222222222222222222222222222222c4821f408080b840"
+            "0000000000000000000000000000000000000000000000000000000000000001"
+            "0000000000000000000000000000000000000000000000000000000000000000"
+        );
+        let frame = Frame::decode(&mut raw.as_slice()).unwrap();
+        assert_eq!(frame.mode, FrameMode::Proof);
+        assert_eq!(u8::from(FrameMode::Proof), 3);
+        assert!(frame.proof().is_some());
     }
 
     #[test]

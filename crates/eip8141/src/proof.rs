@@ -76,11 +76,11 @@ mod tests {
     }
 
     #[test]
-    fn mode_four_roundtrips_and_other_unknown_modes_are_rejected() {
+    fn mode_three_roundtrips_and_other_unknown_modes_are_rejected() {
         let frame = proof(0, false);
         let encoded = alloy_rlp::encode(&frame);
         assert_eq!(alloy_rlp::decode_exact::<Frame>(&encoded).unwrap(), frame);
-        assert_eq!(FrameMode::try_from_u8(4), Some(FrameMode::Proof));
+        assert_eq!(FrameMode::try_from_u8(3), Some(FrameMode::Proof));
         assert_eq!(FrameMode::try_from_u8(5), None);
     }
 
