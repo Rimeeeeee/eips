@@ -34,6 +34,15 @@ impl<'a> ProofClaim<'a> {
     }
 }
 
+/// Returns whether an address is reserved for native proof-frame verification.
+/// Ordinary message calls to these addresses must halt instead of executing code.
+pub fn is_protocol_verifier(address: alloy_primitives::Address) -> bool {
+    matches!(
+        address,
+        crate::SECP256K1_VERIFIER | crate::P256_VERIFIER | crate::LEANSPHINCS_VERIFIER
+    )
+}
+
 /// Validates every proof frame and requires them to form a leading prefix.
 ///
 /// Returns the number of proof frames, including zero. It does not execute verifiers.
@@ -51,7 +60,7 @@ pub fn validate_proof_prefix(frames: &[Frame]) -> Result<usize, Eip8141Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{FrameMode, PROOF_COMMIT_FLAG, PROOF_READ_FLAG};
+    use crate::{FrameMode, PROOF_COMMIT_FLAG};
     use alloy_primitives::{Bytes, U256};
 
     fn proof(flags: u8, explicit: bool) -> Frame {
@@ -76,11 +85,11 @@ mod tests {
     }
 
     #[test]
-    fn mode_four_roundtrips_and_other_unknown_modes_are_rejected() {
+    fn mode_three_roundtrips_and_other_unknown_modes_are_rejected() {
         let frame = proof(0, false);
         let encoded = alloy_rlp::encode(&frame);
         assert_eq!(alloy_rlp::decode_exact::<Frame>(&encoded).unwrap(), frame);
-        assert_eq!(FrameMode::try_from_u8(4), Some(FrameMode::Proof));
+        assert_eq!(FrameMode::try_from_u8(3), Some(FrameMode::Proof));
         assert_eq!(FrameMode::try_from_u8(5), None);
     }
 
@@ -88,10 +97,7 @@ mod tests {
     fn flags_are_specific_to_the_frame_mode() {
         for flags in 0..=u8::MAX {
             let frame = proof(flags, true);
-            assert_eq!(
-                frame.validate_proof_fields().is_ok(),
-                flags & !(PROOF_COMMIT_FLAG | PROOF_READ_FLAG) == 0
-            );
+            assert_eq!(frame.validate_proof_fields().is_ok(), flags & !PROOF_COMMIT_FLAG == 0);
             let ordinary = Frame { flags, ..Default::default() };
             assert_eq!(ordinary.has_reserved_flags(), flags & !7 != 0);
         }

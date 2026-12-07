@@ -23,9 +23,9 @@ pub enum FrameMode {
     /// accepts it unconditionally, so callers must reject it otherwise.
     ///
     /// [EIP-7906]: https://eips.ethereum.org/EIPS/eip-7906
-    Assert = 3,
+    Assert = 4,
     /// Prove a claim in a pure verifier context before all other frames.
-    Proof = 4,
+    Proof = 3,
 }
 
 impl FrameMode {
@@ -60,8 +60,8 @@ impl FrameMode {
             0 => Some(Self::Default),
             1 => Some(Self::Verify),
             2 => Some(Self::Sender),
-            3 => Some(Self::Assert),
-            4 => Some(Self::Proof),
+            4 => Some(Self::Assert),
+            3 => Some(Self::Proof),
             _ => None,
         }
     }
@@ -182,7 +182,7 @@ impl Decodable for FrameLimits {
 pub struct Frame {
     /// The frame execution mode.
     pub mode: FrameMode,
-    /// Approval and atomic flags for ordinary frames, or proof commitment and readability flags.
+    /// Approval and atomic flags for ordinary frames, or proof commitment flags.
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_utils::quantity_u8"))]
     pub flags: u8,
     /// Target account. An empty address resolves to the transaction sender.
@@ -423,14 +423,14 @@ mod tests {
 
     #[test]
     fn assertion_mode_encodes_as_eip7906_value() {
-        assert_eq!(u8::from(FrameMode::Assert), 3);
-        assert_eq!(FrameMode::try_from_u8(3), Some(FrameMode::Assert));
+        assert_eq!(u8::from(FrameMode::Assert), 4);
+        assert_eq!(FrameMode::try_from_u8(4), Some(FrameMode::Assert));
         assert!(FrameMode::Assert.is_assert());
         assert!(!FrameMode::Sender.is_assert());
 
         let mut encoded = Vec::new();
         FrameMode::Assert.encode(&mut encoded);
-        assert_eq!(encoded, [3]);
+        assert_eq!(encoded, [4]);
         assert_eq!(FrameMode::decode(&mut encoded.as_slice()), Ok(FrameMode::Assert));
     }
 

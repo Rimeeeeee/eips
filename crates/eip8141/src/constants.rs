@@ -63,16 +63,16 @@ pub const MAX_NONCE_SEQ: u64 = u64::MAX;
 pub const MAX_NONCE_KEYS: usize = 16;
 
 /// `TXPARAM` selector for the sender's account nonce in the transaction pre-state.
-pub const TXPARAM_LEGACY_NONCE: u8 = 0x0d;
+pub const TXPARAM_LEGACY_NONCE: u8 = 0x0c;
 
 /// `TXPARAM` selector for the number of selected nonce keys.
-pub const TXPARAM_NONCE_KEY_COUNT: u8 = 0x0e;
+pub const TXPARAM_NONCE_KEY_COUNT: u8 = 0x0d;
 
 /// `TXPARAM` selector for the canonical hash of the selected nonce keys.
-pub const TXPARAM_NONCE_KEYS_HASH: u8 = 0x0f;
+pub const TXPARAM_NONCE_KEYS_HASH: u8 = 0x0e;
 
 /// `TXPARAM` selector for the first selected nonce key.
-pub const TXPARAM_NONCE_KEY_0: u8 = 0x10;
+pub const TXPARAM_NONCE_KEY_0: u8 = 0x0f;
 
 /// Order of the secp256k1 curve used by EIP-8141 signatures.
 pub const SECP256K1N: U256 =
@@ -89,7 +89,7 @@ pub const SECP256K1_SIGNATURE_LENGTH: usize = 65;
 pub const P256_SIGNATURE_LENGTH: usize = 128;
 
 /// Maximum validation work for public mempool admission.
-pub const MAX_VERIFY_GAS: u64 = 300_000;
+pub const MAX_VERIFY_GAS: u64 = 100_000;
 
 /// Maximum state gas budget across a public-mempool validation prefix.
 pub const MAX_VERIFY_STATE_GAS: u64 = 500_000;
@@ -113,11 +113,8 @@ pub const FRAME_FLAGS_MASK: u8 = APPROVE_SCOPE_MASK | ATOMIC_BATCH_FLAG;
 /// Commit to a proof's digest in the canonical signing hash.
 pub const PROOF_COMMIT_FLAG: u8 = 0x08;
 
-/// Allow VERIFY frames to read a proof frame's encoded data.
-pub const PROOF_READ_FLAG: u8 = 0x10;
-
 /// Flags permitted on PROOF frames.
-pub const PROOF_FLAGS_MASK: u8 = PROOF_COMMIT_FLAG | PROOF_READ_FLAG;
+pub const PROOF_FLAGS_MASK: u8 = PROOF_COMMIT_FLAG;
 
 /// Byte length of the key and encoded message preceding a proof.
 pub const PROOF_CLAIM_LENGTH: usize = 64;
@@ -128,13 +125,13 @@ pub const LEANSPHINCS_PUBLIC_KEY_LENGTH: usize = 32;
 /// Byte length of a leanSPHINCS signature at the draft's pinned EthLib revision.
 pub const LEANSPHINCS_SIGNATURE_LENGTH: usize = 7_740;
 
-/// Provisional Bogotá Devnet 3 address; the draft leaves verifier assignments TBD.
+/// Provisional Bogotá Devnet 3 claim-only protocol verifier address.
 pub const SECP256K1_VERIFIER: Address =
-    Address::new(hex!("0000000000000000000000000000000000000012"));
+    Address::new(hex!("00000000000000000000000000000000000081a1"));
 
-/// Provisional Bogotá Devnet 3 address; the draft leaves verifier assignments TBD.
-pub const P256_VERIFIER: Address = Address::new(hex!("0000000000000000000000000000000000000013"));
+/// Provisional Bogotá Devnet 3 claim-only protocol verifier address.
+pub const P256_VERIFIER: Address = Address::new(hex!("00000000000000000000000000000000000081a2"));
 
-/// Provisional Bogotá Devnet 3 address; the draft leaves verifier assignments TBD.
+/// Provisional Bogotá Devnet 3 claim-only protocol verifier address.
 pub const LEANSPHINCS_VERIFIER: Address =
-    Address::new(hex!("0000000000000000000000000000000000000014"));
+    Address::new(hex!("00000000000000000000000000000000000081a3"));
