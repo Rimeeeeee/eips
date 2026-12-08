@@ -17,6 +17,8 @@ pub enum FrameMode {
     Verify = 1,
     /// Execute as the transaction sender.
     Sender = 2,
+    /// Prove a claim in a pure verifier context before all other frames.
+    Proof = 3,
     /// Execute a read-only assertion after the transaction body.
     ///
     /// This mode is defined by [EIP-7906] and is only valid where that EIP is active. Decoding
@@ -24,8 +26,6 @@ pub enum FrameMode {
     ///
     /// [EIP-7906]: https://eips.ethereum.org/EIPS/eip-7906
     Assert = 4,
-    /// Prove a claim in a pure verifier context before all other frames.
-    Proof = 3,
 }
 
 impl FrameMode {
@@ -44,14 +44,14 @@ impl FrameMode {
         matches!(self, Self::Sender)
     }
 
-    /// Returns true if this is [`Self::Assert`].
-    pub const fn is_assert(self) -> bool {
-        matches!(self, Self::Assert)
-    }
-
     /// Returns true if this is [`Self::Proof`].
     pub const fn is_proof(self) -> bool {
         matches!(self, Self::Proof)
+    }
+
+    /// Returns true if this is [`Self::Assert`].
+    pub const fn is_assert(self) -> bool {
+        matches!(self, Self::Assert)
     }
 
     /// Attempts to convert a raw mode byte into a [`FrameMode`].
@@ -60,8 +60,8 @@ impl FrameMode {
             0 => Some(Self::Default),
             1 => Some(Self::Verify),
             2 => Some(Self::Sender),
-            4 => Some(Self::Assert),
             3 => Some(Self::Proof),
+            4 => Some(Self::Assert),
             _ => None,
         }
     }
