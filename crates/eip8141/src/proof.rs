@@ -36,11 +36,19 @@ impl<'a> ProofClaim<'a> {
 
 /// Returns whether an address is reserved for native proof-frame verification.
 /// Ordinary message calls to these addresses must halt instead of executing code.
-pub fn is_protocol_verifier(address: alloy_primitives::Address) -> bool {
-    matches!(
-        address,
-        crate::SECP256K1_VERIFIER | crate::P256_VERIFIER | crate::LEANSPHINCS_VERIFIER
-    )
+pub const fn is_protocol_verifier(address: alloy_primitives::Address) -> bool {
+    protocol_proof_length(address).is_some()
+}
+
+/// Returns the fixed witness length for a protocol verifier, excluding the claim prefix.
+/// Returns `None` for contract verifiers and ordinary precompiles.
+pub const fn protocol_proof_length(address: alloy_primitives::Address) -> Option<usize> {
+    match address {
+        crate::SECP256K1_VERIFIER => Some(crate::SECP256K1_SIGNATURE_LENGTH),
+        crate::P256_VERIFIER => Some(crate::P256_SIGNATURE_LENGTH),
+        crate::LEANSPHINCS_VERIFIER => Some(crate::LEANSPHINCS_SIGNATURE_LENGTH),
+        _ => None,
+    }
 }
 
 /// Validates every proof frame and requires them to form a leading prefix.
