@@ -338,7 +338,6 @@ pub fn has_unapprovable_sender(frames: &[Frame]) -> bool {
 mod tests {
     use super::*;
     use alloy_primitives::{Bytes, U256, address};
-    use alloy_rlp::{Decodable, Encodable};
 
     #[test]
     fn approval_permissions_from_frame_flags() {
