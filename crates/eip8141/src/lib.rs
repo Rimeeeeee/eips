@@ -1,4 +1,4 @@
-//! [EIP-8141] frame types, proof claims, and the [EIP-7906] assertion mode.
+//! [EIP-8141] frame types and proof claims.
 //!
 //! PROOF frames carry an encoded key, message, and witness in their data. A zero message
 //! denotes the canonical transaction signing hash. [`ProofClaim`] borrows the witness;
@@ -9,7 +9,6 @@
 //! the active protocol before executing them. Legacy signature utilities remain available
 //! for older fixture formats; proof-frame transactions have no outer signature list.
 //!
-//! [EIP-7906]: https://eips.ethereum.org/EIPS/eip-7906
 //! [EIP-8141]: https://eips.ethereum.org/EIPS/eip-8141
 #![cfg_attr(not(feature = "std"), no_std)]
 

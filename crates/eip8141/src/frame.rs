@@ -19,13 +19,6 @@ pub enum FrameMode {
     Sender = 2,
     /// Prove a claim in a pure verifier context before all other frames.
     Proof = 3,
-    /// Execute a read-only assertion after the transaction body.
-    ///
-    /// This mode is defined by [EIP-7906] and is only valid where that EIP is active. Decoding
-    /// accepts it unconditionally, so callers must reject it otherwise.
-    ///
-    /// [EIP-7906]: https://eips.ethereum.org/EIPS/eip-7906
-    Assert = 4,
 }
 
 impl FrameMode {
@@ -49,11 +42,6 @@ impl FrameMode {
         matches!(self, Self::Proof)
     }
 
-    /// Returns true if this is [`Self::Assert`].
-    pub const fn is_assert(self) -> bool {
-        matches!(self, Self::Assert)
-    }
-
     /// Attempts to convert a raw mode byte into a [`FrameMode`].
     pub const fn try_from_u8(value: u8) -> Option<Self> {
         match value {
@@ -61,7 +49,6 @@ impl FrameMode {
             1 => Some(Self::Verify),
             2 => Some(Self::Sender),
             3 => Some(Self::Proof),
-            4 => Some(Self::Assert),
             _ => None,
         }
     }
@@ -233,11 +220,6 @@ impl Frame {
         self.flags & crate::ATOMIC_BATCH_FLAG != 0
     }
 
-    /// Returns true if this is an EIP-7906 `ASSERT` frame.
-    pub const fn is_assert(&self) -> bool {
-        self.mode.is_assert()
-    }
-
     /// Returns true if any reserved flag bit is set, which makes the transaction invalid.
     pub const fn has_reserved_flags(&self) -> bool {
         let mask =
@@ -290,15 +272,6 @@ impl Frame {
             && self.value.is_zero()
             && self.data.len() == crate::EXPIRY_DATA_LENGTH
     }
-}
-
-/// Returns true if `ASSERT` frames form a contiguous trailing suffix.
-///
-/// EIP-7906 permits any number of EIP-8141 frames before the suffix, including no
-/// `ASSERT` frames at all. Once an `ASSERT` frame occurs, every following frame must also be
-/// `ASSERT`.
-pub fn has_valid_assertion_suffix(frames: &[Frame]) -> bool {
-    frames.iter().skip_while(|frame| !frame.is_assert()).all(Frame::is_assert)
 }
 
 /// Fee parameters carried by an EIP-8141 transaction.
@@ -416,34 +389,6 @@ mod tests {
         assert!(!frame.has_valid_expiry_verifier_fields());
     }
 
-    #[test]
-    fn assertion_mode_encodes_as_eip7906_value() {
-        assert_eq!(u8::from(FrameMode::Assert), 4);
-        assert_eq!(FrameMode::try_from_u8(4), Some(FrameMode::Assert));
-        assert!(FrameMode::Assert.is_assert());
-        assert!(!FrameMode::Sender.is_assert());
-
-        let mut encoded = Vec::new();
-        FrameMode::Assert.encode(&mut encoded);
-        assert_eq!(encoded, [4]);
-        assert_eq!(FrameMode::decode(&mut encoded.as_slice()), Ok(FrameMode::Assert));
-    }
-
-    #[test]
-    fn assertion_frames_must_be_a_trailing_suffix() {
-        let assertion = Frame { mode: FrameMode::Assert, ..Default::default() };
-        let ordinary = Frame::default();
-
-        assert!(has_valid_assertion_suffix(&[]));
-        assert!(has_valid_assertion_suffix(&[
-            ordinary.clone(),
-            assertion.clone(),
-            assertion.clone()
-        ]));
-        assert!(has_valid_assertion_suffix(core::slice::from_ref(&assertion)));
-        assert!(!has_valid_assertion_suffix(&[assertion.clone(), ordinary.clone()]));
-        assert!(!has_valid_assertion_suffix(&[ordinary, assertion, Frame::default()]));
-    }
     #[test]
     fn unapprovable_sender_check_preserves_possibly_skipped_batches() {
         let sender = Frame { mode: FrameMode::Sender, ..Default::default() };
