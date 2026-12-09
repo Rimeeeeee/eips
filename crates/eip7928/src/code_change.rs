@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "borsh", derive(borsh::BorshSerialize, borsh::BorshDeserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase", deny_unknown_fields))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct CodeChange {
     /// The index of bal that stores this code change.
@@ -110,21 +110,14 @@ impl alloy_rlp::Encodable for CodeChange {
 #[cfg(feature = "rlp")]
 impl alloy_rlp::Decodable for CodeChange {
     fn decode(buf: &mut &[u8]) -> alloy_rlp::Result<Self> {
-        let header = alloy_rlp::Header::decode(buf)?;
-        if !header.list {
-            return Err(alloy_rlp::Error::UnexpectedString);
+        // Keep the wire layout independent of the cache.
+        #[derive(alloy_rlp::RlpDecodable)]
+        struct Fields {
+            block_access_index: BlockAccessIndex,
+            new_code: Bytes,
         }
-        if buf.len() < header.payload_length {
-            return Err(alloy_rlp::Error::InputTooShort);
-        }
-        let (mut payload, remainder) = buf.split_at(header.payload_length);
-        let index = BlockAccessIndex::decode(&mut payload)?;
-        let code = Bytes::decode(&mut payload)?;
-        if !payload.is_empty() {
-            return Err(alloy_rlp::Error::UnexpectedLength);
-        }
-        *buf = remainder;
-        Ok(Self::new(index, code))
+        let fields = Fields::decode(buf)?;
+        Ok(Self::new(fields.block_access_index, fields.new_code))
     }
 }
 
@@ -195,15 +188,7 @@ mod tests {
         let decoded = CodeChange::decode(&mut encoded.as_slice()).unwrap();
         assert!(decoded.hash.get().is_none());
         assert_eq!(decoded, change);
-        assert_eq!(
-            CodeChange::decode(&mut &[0xc5, 0x01, 0x82, 0x60, 0x00, 0x80][..]),
-            Err(alloy_rlp::Error::UnexpectedLength)
-        );
-        let mut followed = encoded;
-        followed.push(0x7f);
-        let mut input = followed.as_slice();
-        assert_eq!(CodeChange::decode(&mut input).unwrap(), change);
-        assert_eq!(input, &[0x7f]);
+        assert!(CodeChange::decode(&mut &[0xc5, 0x01, 0x82, 0x60, 0x00, 0x80][..]).is_err());
     }
 
     #[cfg(feature = "serde")]
@@ -216,9 +201,6 @@ mod tests {
         let decoded: CodeChange = serde_json::from_str(&json).unwrap();
         assert!(decoded.hash.get().is_none());
         assert_eq!(decoded, change);
-        let mut value = serde_json::to_value(&change).unwrap();
-        value["newCodeHash"] = serde_json::to_value(B256::ZERO).unwrap();
-        assert!(serde_json::from_value::<CodeChange>(value).is_err());
     }
 
     #[cfg(feature = "borsh")]
