@@ -89,13 +89,13 @@ pub const LEANSPHINCS_PUBLIC_KEY_LENGTH: usize = 32;
 /// Byte length of a leanSPHINCS signature at the draft's pinned EthLib revision.
 pub const LEANSPHINCS_SIGNATURE_LENGTH: usize = 7_740;
 
-/// Provisional Bogotá Devnet 3 claim-only protocol verifier address.
+/// Provisional Hegotá devnet-0 claim-only protocol verifier address.
 pub const SECP256K1_VERIFIER: Address =
     Address::new(hex!("00000000000000000000000000000000000081a1"));
 
-/// Provisional Bogotá Devnet 3 claim-only protocol verifier address.
+/// Provisional Hegotá devnet-0 claim-only protocol verifier address.
 pub const P256_VERIFIER: Address = Address::new(hex!("00000000000000000000000000000000000081a2"));
 
-/// Provisional Bogotá Devnet 3 claim-only protocol verifier address.
+/// Provisional Hegotá devnet-0 claim-only protocol verifier address.
 pub const LEANSPHINCS_VERIFIER: Address =
     Address::new(hex!("00000000000000000000000000000000000081a3"));

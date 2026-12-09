@@ -45,3 +45,6 @@ pub use signature::*;
 
 mod proof;
 pub use proof::*;
+
+mod paymaster;
+pub use paymaster::*;
