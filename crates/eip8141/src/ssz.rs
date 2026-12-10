@@ -153,12 +153,13 @@ pub fn encode_list<T: Ssz>(values: &[T], out: &mut dyn BufMut) {
     }
 }
 
-/// Decodes a list of variable-size values spanning exactly `bytes`.
+/// Decodes a list of at most `limit` variable-size values spanning exactly `bytes`.
 ///
 /// # Errors
 ///
-/// Returns [`Eip8141Error::InvalidSsz`] for invalid offsets, or the first element error.
-pub fn decode_list<T: Ssz>(bytes: &[u8]) -> Result<Vec<T>, Eip8141Error> {
+/// Returns [`Eip8141Error::InvalidSsz`] for invalid offsets or more than `limit` values, or the
+/// first element error.
+pub fn decode_list<T: Ssz>(bytes: &[u8], limit: usize) -> Result<Vec<T>, Eip8141Error> {
     let Some(first) = bytes.get(..OFFSET_LENGTH) else {
         return if bytes.is_empty() { Ok(Vec::new()) } else { Err(invalid_offset()) };
     };
@@ -167,6 +168,9 @@ pub fn decode_list<T: Ssz>(bytes: &[u8]) -> Result<Vec<T>, Eip8141Error> {
         return Err(invalid_offset());
     }
     let count = first / OFFSET_LENGTH;
+    if count > limit {
+        return Err(Eip8141Error::InvalidSsz("list exceeds its limit"));
+    }
     let mut values = Vec::with_capacity(count);
     let mut start = first;
     for index in 1..=count {
@@ -457,16 +461,20 @@ mod tests {
 
     #[test]
     fn list_decoding_rejects_bad_offsets() {
-        assert_eq!(decode_list::<Bytes>(&[]), Ok(Vec::new()));
+        assert_eq!(decode_list::<Bytes>(&[], 0), Ok(Vec::new()));
         for bytes in
             [&[0, 0, 0, 0][..], &[3, 0, 0, 0], &[8, 0, 0, 0], &[8, 0, 0, 0, 7, 0, 0, 0], &[1]]
         {
-            assert_eq!(decode_list::<Bytes>(bytes), Err(invalid_offset()));
+            assert_eq!(decode_list::<Bytes>(bytes, 2), Err(invalid_offset()));
         }
         let encoded = [8, 0, 0, 0, 9, 0, 0, 0, 1, 2, 3];
         assert_eq!(
-            decode_list::<Bytes>(&encoded),
+            decode_list::<Bytes>(&encoded, 2),
             Ok(vec![Bytes::from_static(&[1]), Bytes::from_static(&[2, 3])])
+        );
+        assert_eq!(
+            decode_list::<Bytes>(&encoded, 1),
+            Err(Eip8141Error::InvalidSsz("list exceeds its limit"))
         );
     }
 

@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use alloy_primitives::{Address, B256, Bytes, Log, bytes::BufMut};
 
 use crate::{
-    Eip8141Error, MAX_TOPICS_PER_LOG,
+    Eip8141Error, MAX_FRAMES, MAX_TOPICS_PER_LOG,
     ssz::{self, ContainerDecoder, OFFSET_LENGTH, Ssz},
 };
 
@@ -148,7 +148,9 @@ impl<L: Ssz> Ssz for FrameReceipt<L> {
         let gas_used = FrameGasUsed::ssz_decode(&decoder.fixed::<{ FrameGasUsed::SSZ_LENGTH }>()?)?;
         decoder.offset()?;
         let [logs] = decoder.finish()?;
-        Ok(Self { status, gas_used, logs: ssz::decode_list(logs)? })
+        // Every log takes its offset and fixed-size fields, which bounds the count.
+        let limit = logs.len() / (OFFSET_LENGTH + LOG_FIXED_LENGTH);
+        Ok(Self { status, gas_used, logs: ssz::decode_list(logs, limit)? })
     }
 
     fn tree_root(&self) -> B256 {
@@ -182,7 +184,8 @@ impl<L: Ssz> Ssz for FrameReceiptPayload<L> {
         let payer = decoder.address()?;
         decoder.offset()?;
         let [frame_receipts] = decoder.finish()?;
-        Ok(Self { cumulative_gas_used, payer, frame_receipts: ssz::decode_list(frame_receipts)? })
+        let frame_receipts = ssz::decode_list(frame_receipts, MAX_FRAMES)?;
+        Ok(Self { cumulative_gas_used, payer, frame_receipts })
     }
 
     fn tree_root(&self) -> B256 {
@@ -219,10 +222,10 @@ impl Ssz for Log {
         decoder.offset()?;
         decoder.offset()?;
         let [topics, data] = decoder.finish()?;
-        let topics: Vec<B256> = ssz::decode_chunks(topics)?.map(B256::new).collect();
-        if topics.len() > MAX_TOPICS_PER_LOG {
+        if topics.len() > MAX_TOPICS_PER_LOG * 32 {
             return Err(Eip8141Error::InvalidSsz("log has more than four topics"));
         }
+        let topics = ssz::decode_chunks(topics)?.map(B256::new).collect();
         Ok(Self::new_unchecked(address, topics, Bytes::copy_from_slice(data)))
     }
 
