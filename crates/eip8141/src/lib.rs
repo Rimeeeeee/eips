@@ -8,7 +8,10 @@
 //! Frame discriminants are decoded independently of fork activation. Consumers must select
 //! the active protocol before executing them.
 //!
+//! This follows the SSZ draft [ethereum/EIPs#12845] at `f3d69cf`, which item docs link to.
+//!
 //! [EIP-8141]: https://eips.ethereum.org/EIPS/eip-8141
+//! [ethereum/EIPs#12845]: https://github.com/ethereum/EIPs/pull/12845
 #![cfg_attr(not(feature = "std"), no_std)]
 
 #[allow(unused_imports)]

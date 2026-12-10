@@ -53,6 +53,8 @@ impl FrameStatus {
 impl_u8_discriminant!(FrameStatus, InvalidStatus);
 
 /// Gas used by a frame, reported independently for each gas dimension.
+///
+/// Spec: `FrameGasAmounts` in `BasicFrameReceipt`, <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L355-L358>.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -75,6 +77,8 @@ impl_gas_amounts_ssz!(FrameGasUsed);
 ///
 /// The `serde` representation mirrors the consensus encoding and nests `gasUsed` as an object
 /// with `execution` and `state` fields. It is not the JSON-RPC receipt shape.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L355-L363>.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -92,6 +96,8 @@ pub struct FrameReceipt<Log = alloy_primitives::Log> {
 /// EIP-8141 receipt payload.
 ///
 /// SSZ encodes it as the `FrameTransactionReceipt` option of the `Receipt` union.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L365-L376>.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -200,6 +206,7 @@ impl<L: Ssz> Ssz for FrameReceiptPayload<L> {
 // Byte length of the fixed-size part of a `Log`.
 const LOG_FIXED_LENGTH: usize = Address::len_bytes() + 2 * OFFSET_LENGTH;
 
+// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L350-L353>.
 impl Ssz for Log {
     fn ssz_len(&self) -> usize {
         LOG_FIXED_LENGTH + self.topics().len() * 32 + self.data.data.len()

@@ -8,6 +8,8 @@ use alloy_primitives::B256;
 /// The proof itself travels beside the payload, at the index of its frame. A zero message
 /// denotes the transaction's canonical signing hash. Parsing does not authenticate a claim: it
 /// is verified only after its verifier call succeeds.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L245-L262>.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProofClaim {
     /// Signer or program key. For leanSPHINCS this is `keccak256(public_key)`.
@@ -61,6 +63,8 @@ pub const fn protocol_proof_length(address: alloy_primitives::Address) -> Option
 /// Validates every proof frame and requires them to form a leading prefix.
 ///
 /// Returns the number of proof frames, including zero. It does not execute verifiers.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L212-L219>.
 pub fn validate_proof_prefix(frames: &[Frame]) -> Result<usize, Eip8141Error> {
     let count = frames.iter().take_while(|frame| frame.mode.is_proof()).count();
     for frame in &frames[..count] {

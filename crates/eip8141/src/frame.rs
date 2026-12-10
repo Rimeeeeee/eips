@@ -124,6 +124,8 @@ impl ApprovalScope {
 impl_u8_discriminant!(ApprovalScope, InvalidScope);
 
 /// The independent execution and state gas budgets carried by an EIP-8141 frame.
+///
+/// Spec: `FrameGasAmounts`, <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L84-L86>.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -143,6 +145,8 @@ impl_gas_amounts_ssz!(FrameLimits);
 /// A single EIP-8141 transaction frame.
 ///
 /// SSZ encodes it as the `BasicFrame` option of the `Frame` union.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L88-L99>.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -154,7 +158,8 @@ pub struct Frame {
     /// Approval and atomic flags for ordinary frames; zero for proof frames.
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_utils::quantity_u8"))]
     pub flags: u8,
-    /// Target account. The zero address resolves to the transaction sender.
+    /// Target account. The zero address resolves to the transaction sender, see
+    /// <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L150>.
     pub target: Address,
     /// Independent execution and state gas limits for this frame.
     pub limits: FrameLimits,
@@ -223,6 +228,8 @@ impl Frame {
     ///
     /// Non-proof frames are rejected. Ordering is checked separately by
     /// [`crate::validate_proof_prefix`].
+    ///
+    /// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L213-L219>.
     pub fn validate_proof_fields(&self) -> Result<(), crate::Eip8141Error> {
         let claim = self
             .proof()
@@ -304,6 +311,8 @@ impl Ssz for Frame {
 }
 
 /// Fee parameters carried by an EIP-8141 transaction.
+///
+/// Spec: `FrameTxFees`, <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L101-L103>.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

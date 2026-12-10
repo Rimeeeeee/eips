@@ -4,7 +4,7 @@
 //! with all fields active ([EIP-7495]), progressive lists ([EIP-7916]) and compatible unions
 //! ([EIP-8016]), hashed with SHA-256.
 //!
-//! [EIP-8141]: https://eips.ethereum.org/EIPS/eip-8141
+//! [EIP-8141]: https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L75-L126
 //! [EIP-7495]: https://eips.ethereum.org/EIPS/eip-7495
 //! [EIP-7916]: https://eips.ethereum.org/EIPS/eip-7916
 //! [EIP-8016]: https://eips.ethereum.org/EIPS/eip-8016
@@ -68,6 +68,8 @@ impl Ssz for Bytes {
 }
 
 /// Returns the SSZ signature hash of a frame transaction payload root.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L382-L391>, with the scheme of [EIP-6493](https://eips.ethereum.org/EIPS/eip-6493).
 pub fn signing_hash(payload_root: B256) -> B256 {
     let mut domain = B256::ZERO;
     domain[..DOMAIN_FRAME_TX.len()].copy_from_slice(&DOMAIN_FRAME_TX);

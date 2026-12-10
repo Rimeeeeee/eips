@@ -86,13 +86,13 @@ pub const PROOF_FLAGS_MASK: u8 = 0;
 /// Byte length of the key and encoded message preceding a proof.
 pub const PROOF_CLAIM_LENGTH: usize = 64;
 
-/// Byte length of a proof frame's data: the claim followed by the proof length.
+/// Byte length of a proof frame's data: the claim followed by the proof length, see <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L252>.
 pub const PROOF_DATA_LENGTH: usize = PROOF_CLAIM_LENGTH + 4;
 
-/// SSZ signing domain type of frame transactions.
+/// SSZ signing domain type of frame transactions, see <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L37>.
 pub const DOMAIN_FRAME_TX: [u8; 4] = hex!("06000008");
 
-/// Maximum number of topics in a log.
+/// Maximum number of topics in a log, see <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L44>.
 pub const MAX_TOPICS_PER_LOG: usize = 4;
 
 /// Byte length of a leanSPHINCS public key, carried before the signature in the proof.
