@@ -15,9 +15,9 @@ pub enum Eip8141Error {
     /// A proof frame has an invalid field or is outside the leading proof prefix.
     #[error("invalid proof frame: {0}")]
     InvalidProof(&'static str),
-    /// An optional address must be empty or exactly 20 bytes.
-    #[error("invalid address length: {0}")]
-    InvalidAddressLength(usize),
+    /// A malformed SSZ encoding.
+    #[error("invalid SSZ encoding: {0}")]
+    InvalidSsz(&'static str),
 }
 
 impl Eip8141Error {
@@ -34,10 +34,5 @@ impl Eip8141Error {
     /// Returns true if this is [`Self::InvalidStatus`].
     pub const fn is_invalid_status(self) -> bool {
         matches!(self, Self::InvalidStatus(_))
-    }
-
-    /// Returns true if this is [`Self::InvalidAddressLength`].
-    pub const fn is_invalid_address_length(self) -> bool {
-        matches!(self, Self::InvalidAddressLength(_))
     }
 }

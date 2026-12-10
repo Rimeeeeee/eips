@@ -1,8 +1,7 @@
-//! Generated round trips for EIP-8141 wire and serde representations.
+//! Generated round trips for EIP-8141 SSZ and serde representations.
 
-use alloy_eip8141::*;
-use alloy_primitives::{Address, Bytes, U256};
-use alloy_rlp::{Decodable, Encodable};
+use alloy_eip8141::{ssz::Ssz, *};
+use alloy_primitives::{Address, B256, Bytes, Log, U256};
 use proptest::prelude::*;
 
 fn gas() -> impl Strategy<Value = u64> {
@@ -21,16 +20,12 @@ fn address() -> impl Strategy<Value = Address> {
     prop_oneof![Just(Address::ZERO), any::<[u8; 20]>().prop_map(Address::from),]
 }
 
-fn frame_address() -> impl Strategy<Value = FrameAddress> {
-    prop_oneof![Just(FrameAddress::Empty), address().prop_map(FrameAddress::from)]
-}
-
 fn bytes() -> impl Strategy<Value = Bytes> {
     prop::collection::vec(any::<u8>(), 0..260).prop_map(Bytes::from)
 }
 
 fn frame() -> impl Strategy<Value = Frame> {
-    (0u8..4, any::<u8>(), frame_address(), gas(), gas(), value(), bytes()).prop_map(
+    (0u8..4, any::<u8>(), address(), gas(), gas(), value(), bytes()).prop_map(
         |(mode, flags, target, execution, state, value, data)| {
             Frame::new(
                 FrameMode::try_from(mode).unwrap(),
@@ -51,8 +46,16 @@ fn fees() -> impl Strategy<Value = TransactionFees> {
     })
 }
 
-fn receipt() -> impl Strategy<Value = FrameReceipt<Bytes>> {
-    (0u8..3, gas(), gas(), prop::collection::vec(bytes(), 0..5)).prop_map(
+fn log() -> impl Strategy<Value = Log> {
+    (address(), prop::collection::vec(any::<[u8; 32]>(), 0..=4), bytes()).prop_map(
+        |(address, topics, data)| {
+            Log::new_unchecked(address, topics.into_iter().map(B256::from).collect(), data)
+        },
+    )
+}
+
+fn receipt() -> impl Strategy<Value = FrameReceipt> {
+    (0u8..3, gas(), gas(), prop::collection::vec(log(), 0..5)).prop_map(
         |(status, execution, state, logs)| FrameReceipt {
             status: FrameStatus::try_from(status).unwrap(),
             gas_used: FrameGasUsed { execution, state },
@@ -61,7 +64,7 @@ fn receipt() -> impl Strategy<Value = FrameReceipt<Bytes>> {
     )
 }
 
-fn receipt_payload() -> impl Strategy<Value = FrameReceiptPayload<Bytes>> {
+fn receipt_payload() -> impl Strategy<Value = FrameReceiptPayload> {
     (gas(), address(), prop::collection::vec(receipt(), 0..5)).prop_map(
         |(cumulative_gas_used, payer, frame_receipts)| FrameReceiptPayload {
             cumulative_gas_used,
@@ -71,33 +74,38 @@ fn receipt_payload() -> impl Strategy<Value = FrameReceiptPayload<Bytes>> {
     )
 }
 
-fn assert_rlp_roundtrip<T: Encodable + Decodable + PartialEq + core::fmt::Debug>(value: T) {
-    let encoded = alloy_rlp::encode(&value);
-    assert_eq!(encoded.len(), value.length());
-    let mut remaining = encoded.as_slice();
-    assert_eq!(T::decode(&mut remaining).unwrap(), value);
-    assert!(remaining.is_empty());
+fn assert_ssz_roundtrip<T: Ssz + PartialEq + core::fmt::Debug>(value: T) {
+    let mut encoded = Vec::new();
+    value.ssz_encode(&mut encoded);
+    assert_eq!(encoded.len(), value.ssz_len());
+    assert_eq!(T::ssz_decode(&encoded).unwrap(), value);
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
 
     #[test]
-    fn frames_and_fees_roundtrip_rlp(frame in frame(), fees in fees()) {
-        assert_rlp_roundtrip(frame);
-        assert_rlp_roundtrip(fees);
+    fn frames_and_fees_roundtrip_ssz(frame in frame(), fees in fees()) {
+        assert_ssz_roundtrip(frame);
+        assert_ssz_roundtrip(fees);
     }
 
     #[test]
-    fn receipts_roundtrip_rlp(payload in receipt_payload()) {
-        assert_rlp_roundtrip(payload);
+    fn receipts_roundtrip_ssz(payload in receipt_payload()) {
+        assert_ssz_roundtrip(payload);
     }
 
     #[test]
-    fn malformed_optional_byte_lengths_are_rejected(bytes in prop::collection::vec(any::<u8>(), 1..40)) {
-        let encoded = alloy_rlp::encode(Bytes::from(bytes.clone()));
-        if bytes.len() != 20 {
-            prop_assert!(FrameAddress::decode(&mut encoded.as_slice()).is_err());
+    fn decoding_accepts_only_canonical_encodings(bytes in prop::collection::vec(any::<u8>(), 0..300)) {
+        if let Ok(frame) = Frame::ssz_decode(&bytes) {
+            let mut encoded = Vec::new();
+            frame.ssz_encode(&mut encoded);
+            prop_assert_eq!(&encoded, &bytes);
+        }
+        if let Ok(receipt) = FrameReceiptPayload::<Log>::ssz_decode(&bytes) {
+            let mut encoded = Vec::new();
+            receipt.ssz_encode(&mut encoded);
+            prop_assert_eq!(&encoded, &bytes);
         }
     }
 }

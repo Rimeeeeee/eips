@@ -21,8 +21,8 @@ rustdoc-args = [
 workspace = true
 
 [dependencies]
-alloy-primitives = { workspace = true, features = ["rlp"] }
-alloy-rlp = { workspace = true, features = ["derive"] }
+alloy-primitives.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 # serde
@@ -41,7 +41,7 @@ proptest = "1.11"
 
 [features]
 default = ["std"]
-std = ["alloy-primitives/std", "alloy-rlp/std", "serde?/std", "borsh?/std", "thiserror/std"]
+std = ["alloy-primitives/std", "serde?/std", "borsh?/std", "sha2/std", "thiserror/std"]
 serde = ["dep:serde", "alloy-primitives/serde"]
 arbitrary = ["std", "dep:arbitrary", "alloy-primitives/arbitrary"]
 borsh = ["dep:borsh", "alloy-primitives/borsh"]

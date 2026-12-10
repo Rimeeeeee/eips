@@ -1,7 +1,9 @@
-use alloy_primitives::{Address, Bytes, U256};
-use alloy_rlp::{Decodable, Header, RlpDecodable, RlpEncodable};
+use alloy_primitives::{Address, B256, Bytes, U256, bytes::BufMut};
 
-use crate::FrameAddress;
+use crate::{
+    Eip8141Error,
+    ssz::{self, ContainerDecoder, OFFSET_LENGTH, Ssz},
+};
 
 /// EIP-8141 frame execution mode.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -54,7 +56,7 @@ impl FrameMode {
     }
 }
 
-impl_u8_discriminant!(FrameMode, InvalidMode, "invalid EIP-8141 frame mode");
+impl_u8_discriminant!(FrameMode, InvalidMode);
 
 /// EIP-8141 approval scope.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -122,7 +124,7 @@ impl ApprovalScope {
 impl_u8_discriminant!(ApprovalScope, InvalidScope);
 
 /// The independent execution and state gas budgets carried by an EIP-8141 frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, RlpEncodable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
@@ -136,32 +138,12 @@ pub struct FrameLimits {
     pub state: u64,
 }
 
-impl Decodable for FrameLimits {
-    fn decode(buf: &mut &[u8]) -> alloy_rlp::Result<Self> {
-        let mut fields = Header::decode_bytes(buf, true)?;
-        let payload_length = fields.len();
-        let limits = Self {
-            execution: decode_bounded_integer(
-                &mut fields,
-                "invalid EIP-8141 frame format: execution gas exceeds 64 bits",
-            )?,
-            state: decode_bounded_integer(
-                &mut fields,
-                "invalid EIP-8141 frame format: state gas exceeds 64 bits",
-            )?,
-        };
-        if !fields.is_empty() {
-            return Err(alloy_rlp::Error::ListLengthMismatch {
-                expected: payload_length,
-                got: payload_length - fields.len(),
-            });
-        }
-        Ok(limits)
-    }
-}
+impl_gas_amounts_ssz!(FrameLimits);
 
 /// A single EIP-8141 transaction frame.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, RlpEncodable, RlpDecodable)]
+///
+/// SSZ encodes it as the `BasicFrame` option of the `Frame` union.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
@@ -172,8 +154,8 @@ pub struct Frame {
     /// Approval and atomic flags for ordinary frames; zero for proof frames.
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_utils::quantity_u8"))]
     pub flags: u8,
-    /// Target account. An empty address resolves to the transaction sender.
-    pub target: FrameAddress,
+    /// Target account. The zero address resolves to the transaction sender.
+    pub target: Address,
     /// Independent execution and state gas limits for this frame.
     pub limits: FrameLimits,
     /// Wei value transferred by this frame. Non-zero value is valid only for `SENDER` frames.
@@ -187,7 +169,7 @@ impl Frame {
     pub const fn new(
         mode: FrameMode,
         flags: u8,
-        target: FrameAddress,
+        target: Address,
         limits: FrameLimits,
         value: U256,
         data: Bytes,
@@ -196,13 +178,13 @@ impl Frame {
     }
 
     /// Returns the target address, or `None` when the frame resolves to the transaction sender.
-    pub const fn target_address(&self) -> Option<Address> {
-        self.target.address()
+    pub fn target_address(&self) -> Option<Address> {
+        (!self.target.is_zero()).then_some(self.target)
     }
 
-    /// Resolves the target, substituting the transaction sender for an empty target.
-    pub const fn resolved_target(&self, sender: Address) -> Address {
-        self.target.resolve(sender)
+    /// Resolves the target, substituting the transaction sender for the zero address.
+    pub fn resolved_target(&self, sender: Address) -> Address {
+        self.target_address().unwrap_or(sender)
     }
 
     /// Returns the allowed approval scope encoded in this frame's flags.
@@ -227,10 +209,10 @@ impl Frame {
         self.flags & !mask != 0
     }
 
-    /// Returns the encoded claim and borrowed proof, or `None` for a non-proof or short data.
+    /// Returns the encoded claim, or `None` for a non-proof frame or data of another length.
     ///
     /// This only parses the data. Call [`Self::validate_proof_fields`] to validate its fields.
-    pub fn proof(&self) -> Option<crate::ProofClaim<'_>> {
+    pub fn proof(&self) -> Option<crate::ProofClaim> {
         if !self.mode.is_proof() {
             return None;
         }
@@ -242,9 +224,9 @@ impl Frame {
     /// Non-proof frames are rejected. Ordering is checked separately by
     /// [`crate::validate_proof_prefix`].
     pub fn validate_proof_fields(&self) -> Result<(), crate::Eip8141Error> {
-        let claim = self.proof().ok_or(crate::Eip8141Error::InvalidProof(
-            "expected mode PROOF and at least 64 data bytes",
-        ))?;
+        let claim = self
+            .proof()
+            .ok_or(crate::Eip8141Error::InvalidProof("expected mode PROOF and 68 data bytes"))?;
         if self.has_reserved_flags() {
             return Err(crate::Eip8141Error::InvalidProof("flags are not valid for PROOF"));
         }
@@ -253,6 +235,9 @@ impl Frame {
         }
         if claim.key.is_zero() {
             return Err(crate::Eip8141Error::InvalidProof("key must be nonzero"));
+        }
+        if self.target.is_zero() {
+            return Err(crate::Eip8141Error::InvalidProof("verifier must be nonzero"));
         }
         Ok(())
     }
@@ -274,8 +259,52 @@ impl Frame {
     }
 }
 
+// Byte length of the fixed-size part of a `BasicFrame`.
+const BASIC_FRAME_FIXED_LENGTH: usize =
+    1 + 1 + Address::len_bytes() + FrameLimits::SSZ_LENGTH + 32 + OFFSET_LENGTH;
+
+impl Ssz for Frame {
+    fn ssz_len(&self) -> usize {
+        1 + BASIC_FRAME_FIXED_LENGTH + self.data.len()
+    }
+
+    fn ssz_encode(&self, out: &mut dyn BufMut) {
+        out.put_u8(ssz::UNION_SELECTOR);
+        out.put_u8(self.mode.into());
+        out.put_u8(self.flags);
+        out.put_slice(self.target.as_slice());
+        self.limits.ssz_encode(out);
+        out.put_slice(&self.value.to_le_bytes::<32>());
+        ssz::put_offset(BASIC_FRAME_FIXED_LENGTH, out);
+        out.put_slice(&self.data);
+    }
+
+    fn ssz_decode(bytes: &[u8]) -> Result<Self, Eip8141Error> {
+        let mut decoder = ContainerDecoder::new(ssz::decode_union(bytes)?);
+        let mode = FrameMode::try_from(decoder.u8()?)?;
+        let flags = decoder.u8()?;
+        let target = decoder.address()?;
+        let limits = FrameLimits::ssz_decode(&decoder.fixed::<{ FrameLimits::SSZ_LENGTH }>()?)?;
+        let value = decoder.u256()?;
+        decoder.offset()?;
+        let [data] = decoder.finish()?;
+        Ok(Self { mode, flags, target, limits, value, data: Bytes::copy_from_slice(data) })
+    }
+
+    fn tree_root(&self) -> B256 {
+        ssz::union_root(ssz::progressive_container_root([
+            ssz::u64_root(u8::from(self.mode).into()),
+            ssz::u64_root(self.flags.into()),
+            ssz::address_root(self.target),
+            self.limits.tree_root(),
+            ssz::u256_root(self.value),
+            self.data.tree_root(),
+        ]))
+    }
+}
+
 /// Fee parameters carried by an EIP-8141 transaction.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, RlpEncodable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
@@ -287,35 +316,34 @@ pub struct TransactionFees {
     pub max_priority_fee_per_gas: U256,
 }
 
-impl Decodable for TransactionFees {
-    fn decode(buf: &mut &[u8]) -> alloy_rlp::Result<Self> {
-        let mut fields = Header::decode_bytes(buf, true)?;
-        let payload_length = fields.len();
-        let fees = Self {
-            max_fee: decode_bounded_integer(&mut fields, "EIP-8141 max fee exceeds 256 bits")?,
-            max_priority_fee_per_gas: decode_bounded_integer(
-                &mut fields,
-                "EIP-8141 max priority fee per gas exceeds 256 bits",
-            )?,
-        };
-        if !fields.is_empty() {
-            return Err(alloy_rlp::Error::ListLengthMismatch {
-                expected: payload_length,
-                got: payload_length - fields.len(),
-            });
-        }
-        Ok(fees)
-    }
+impl TransactionFees {
+    /// Byte length of the SSZ encoding.
+    pub const SSZ_LENGTH: usize = 64;
 }
 
-fn decode_bounded_integer<T: Decodable>(
-    buf: &mut &[u8],
-    exceeds_bound: &'static str,
-) -> alloy_rlp::Result<T> {
-    T::decode(buf).map_err(|err| match err {
-        alloy_rlp::Error::Overflow => alloy_rlp::Error::Custom(exceeds_bound),
-        other => other,
-    })
+impl Ssz for TransactionFees {
+    fn ssz_len(&self) -> usize {
+        Self::SSZ_LENGTH
+    }
+
+    fn ssz_encode(&self, out: &mut dyn BufMut) {
+        out.put_slice(&self.max_fee.to_le_bytes::<32>());
+        out.put_slice(&self.max_priority_fee_per_gas.to_le_bytes::<32>());
+    }
+
+    fn ssz_decode(bytes: &[u8]) -> Result<Self, Eip8141Error> {
+        let mut decoder = ContainerDecoder::new(bytes);
+        let fees = Self { max_fee: decoder.u256()?, max_priority_fee_per_gas: decoder.u256()? };
+        decoder.finish::<0>()?;
+        Ok(fees)
+    }
+
+    fn tree_root(&self) -> B256 {
+        ssz::progressive_container_root([
+            ssz::u256_root(self.max_fee),
+            ssz::u256_root(self.max_priority_fee_per_gas),
+        ])
+    }
 }
 
 /// Returns whether a SENDER frame must execute before any frame could approve it.
@@ -355,7 +383,7 @@ mod tests {
     fn expiry_frame() -> Frame {
         Frame {
             mode: FrameMode::Verify,
-            target: crate::EXPIRY_VERIFIER.into(),
+            target: crate::EXPIRY_VERIFIER,
             data: Bytes::from(vec![0; crate::EXPIRY_DATA_LENGTH]),
             ..Default::default()
         }
@@ -365,12 +393,12 @@ mod tests {
     fn expiry_verifier_uses_deployed_contract_address() {
         let mut frame = Frame {
             mode: FrameMode::Verify,
-            target: address!("81413f0cF12e9b6a49B1D0439E081c577D57FfFf").into(),
+            target: address!("81413f0cF12e9b6a49B1D0439E081c577D57FfFf"),
             ..Default::default()
         };
         assert!(frame.is_expiry_verifier());
 
-        frame.target = address!("0000000000000000000000000000000000008141").into();
+        frame.target = address!("0000000000000000000000000000000000008141");
         assert!(!frame.is_expiry_verifier());
     }
 

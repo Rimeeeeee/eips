@@ -86,6 +86,15 @@ pub const PROOF_FLAGS_MASK: u8 = 0;
 /// Byte length of the key and encoded message preceding a proof.
 pub const PROOF_CLAIM_LENGTH: usize = 64;
 
+/// Byte length of a proof frame's data: the claim followed by the proof length.
+pub const PROOF_DATA_LENGTH: usize = PROOF_CLAIM_LENGTH + 4;
+
+/// SSZ signing domain type of frame transactions.
+pub const DOMAIN_FRAME_TX: [u8; 4] = hex!("06000008");
+
+/// Maximum number of topics in a log.
+pub const MAX_TOPICS_PER_LOG: usize = 4;
+
 /// Byte length of a leanSPHINCS public key, carried before the signature in the proof.
 pub const LEANSPHINCS_PUBLIC_KEY_LENGTH: usize = 36;
 

@@ -1,9 +1,9 @@
-//! [EIP-8141] frame types and proof claims.
+//! [EIP-8141] frame types, proof claims and their SSZ encoding.
 //!
-//! PROOF frames carry an encoded key, message, and witness in their data. A zero message
-//! denotes the canonical transaction signing hash. [`ProofClaim`] borrows the witness;
-//! parsing a claim does not authenticate it. Validate the frame fields and leading proof
-//! prefix before executing a verifier, and trust a claim only after that call succeeds.
+//! PROOF frames carry an encoded key, message, and proof length in their data. The proofs travel
+//! beside the payload, one per proof frame. A zero message denotes the canonical transaction
+//! signing hash. Parsing a claim does not authenticate it. Validate the frame fields and leading
+//! proof prefix before executing a verifier, and trust a claim only after that call succeeds.
 //!
 //! Frame discriminants are decoded independently of fork activation. Consumers must select
 //! the active protocol before executing them.
@@ -17,9 +17,6 @@ extern crate alloc;
 
 #[macro_use]
 mod macros;
-
-mod address;
-pub use address::FrameAddress;
 
 mod calldata;
 pub use calldata::calldata_tokens;
@@ -41,3 +38,5 @@ pub use receipt::*;
 
 mod proof;
 pub use proof::*;
+
+pub mod ssz;

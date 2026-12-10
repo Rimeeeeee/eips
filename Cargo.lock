@@ -65,13 +65,13 @@ name = "alloy-eip8141"
 version = "0.2.0"
 dependencies = [
  "alloy-primitives",
- "alloy-rlp",
  "arbitrary",
  "bincode",
  "borsh",
  "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
 ]
 

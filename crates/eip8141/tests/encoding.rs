@@ -1,78 +1,110 @@
-//! Wire-format and validation regressions for frame transaction types.
+//! SSZ fixtures and validation regressions for frame transaction types.
 
-use alloy_eip8141::*;
-use alloy_primitives::{Address, Bytes, U256, hex};
-use alloy_rlp::{Decodable, Encodable};
+use alloy_eip8141::{ssz::Ssz, *};
+use alloy_primitives::{Address, B256, Bytes, Log, U256, b256, hex};
 
-fn roundtrip<T: Encodable + Decodable + PartialEq + core::fmt::Debug>(value: T) {
-    let encoded = alloy_rlp::encode(&value);
-    assert_eq!(encoded.len(), value.length());
-    let mut bytes = encoded.as_slice();
-    assert_eq!(T::decode(&mut bytes).unwrap(), value);
-    assert!(bytes.is_empty());
+fn roundtrip<T: Ssz + PartialEq + core::fmt::Debug>(value: T) -> Vec<u8> {
+    let mut encoded = Vec::new();
+    value.ssz_encode(&mut encoded);
+    assert_eq!(encoded.len(), value.ssz_len());
+    assert_eq!(T::ssz_decode(&encoded).unwrap(), value);
+    encoded
+}
+
+const fn topic(value: u8) -> B256 {
+    B256::with_last_byte(value)
 }
 
 #[test]
-fn rlp_fixtures() {
-    assert_eq!(alloy_rlp::encode(Frame::default()), hex!("c8808080c280808080"));
-    let receipt = FrameReceiptPayload::<alloy_primitives::Log> {
-        cumulative_gas_used: 0,
-        payer: Address::ZERO,
-        frame_receipts: vec![FrameReceipt {
-            status: FrameStatus::Success,
-            gas_used: FrameGasUsed::default(),
-            logs: vec![],
-        }],
-    };
-    assert_eq!(
-        alloy_rlp::encode(&receipt),
-        hex!("dd80940000000000000000000000000000000000000000c6c501c28080c0")
+fn spec_receipt_root() {
+    // `test_receipts` of the EIP-8141 assets at ethereum/EIPs#12845 f3d69cf.
+    let log = Log::new_unchecked(
+        Address::repeat_byte(0x22),
+        vec![topic(1), topic(2)],
+        Bytes::from_static(&hex!("0080ff")),
     );
-    roundtrip(receipt);
+    let frame_receipt = |status, execution, state, logs| FrameReceipt {
+        status,
+        gas_used: FrameGasUsed { execution, state },
+        logs,
+    };
+    let receipt = FrameReceiptPayload {
+        cumulative_gas_used: 121_000,
+        payer: Address::repeat_byte(0x11),
+        frame_receipts: vec![
+            frame_receipt(FrameStatus::Success, 8_000, 0, vec![]),
+            frame_receipt(FrameStatus::Success, 41_000, 32_000, vec![log.clone(), log]),
+            frame_receipt(FrameStatus::Failure, 30_000, 0, vec![]),
+            frame_receipt(FrameStatus::SkippedAtomicBatch, 0, 0, vec![]),
+        ],
+    };
+    roundtrip(receipt.clone());
+    assert_eq!(
+        receipt.tree_root(),
+        b256!("3f3e7983830488e65ac01775115047df92b1d644a089de428c2235f4124ea779")
+    );
+}
+
+#[test]
+fn frame_fixture() {
+    let expected = [&[ssz::UNION_SELECTOR, 0, 0][..], &[0; 68], &[74, 0, 0, 0]].concat();
+    assert_eq!(roundtrip(Frame::default()), expected);
     roundtrip(Frame::new(
         FrameMode::Sender,
         ATOMIC_BATCH_FLAG,
-        Address::repeat_byte(0x11).into(),
+        Address::repeat_byte(0x11),
         FrameLimits { execution: u64::MAX, state: 1 },
         U256::MAX,
         Bytes::from(vec![0xa5; 100]),
     ));
-    roundtrip(TransactionFees { max_priority_fee_per_gas: U256::MAX, max_fee: U256::MAX });
 }
 
 #[test]
-fn optional_addresses_preserve_encoding_and_reject_invalid_lengths() {
-    for address in [FrameAddress::Empty, Address::ZERO.into(), Address::repeat_byte(1).into()] {
-        let raw = Bytes::copy_from_slice(address.as_bytes());
-        assert_eq!(raw.len(), address.address().map_or(0, |_| 20));
-        assert_eq!(alloy_rlp::encode(address), alloy_rlp::encode(raw));
-        roundtrip(address);
-    }
-    assert_ne!(FrameAddress::Empty, FrameAddress::from(Address::ZERO));
-    for size in [1, 19, 21, 32] {
-        let bytes = vec![1; size];
-        assert_eq!(
-            FrameAddress::try_from(bytes.as_slice()),
-            Err(Eip8141Error::InvalidAddressLength(size))
-        );
-        let encoded = alloy_rlp::encode(Bytes::from(bytes));
-        assert!(FrameAddress::decode(&mut encoded.as_slice()).is_err());
-    }
-    // The third list element is a one-byte target: it must not become the sender sentinel.
-    assert!(Frame::decode(&mut hex!("c8808001c280808080").as_slice()).is_err());
-    assert!(FrameAddress::decode(&mut hex!("c0").as_slice()).is_err());
+fn fee_budget_precedes_priority_fee() {
+    let fees = TransactionFees { max_fee: U256::from(1), max_priority_fee_per_gas: U256::from(2) };
+    let encoded = roundtrip(fees);
+    assert_eq!((encoded[0], encoded[32]), (1, 2));
 }
 
 #[test]
-fn invalid_discriminants_and_noncanonical_rlp() {
-    for input in [&[4u8][..], &[5u8][..], &[0x81, 1][..], &[0xc0][..]] {
-        assert!(FrameMode::decode(&mut &*input).is_err());
-        assert!(FrameStatus::decode(&mut &*input).is_err());
+fn malformed_encodings_are_rejected() {
+    let frame = roundtrip(Frame::default());
+    for (index, byte, error) in [
+        (0, 2, Eip8141Error::InvalidSsz("invalid union selector")),
+        (1, 4, Eip8141Error::InvalidMode(4)),
+        (71, 75, Eip8141Error::InvalidSsz("invalid offset")),
+    ] {
+        let mut malformed = frame.clone();
+        malformed[index] = byte;
+        assert_eq!(Frame::ssz_decode(&malformed), Err(error));
     }
+    assert_eq!(
+        Frame::ssz_decode(&frame[..frame.len() - 1]),
+        Err(Eip8141Error::InvalidSsz("container ends inside a fixed-size field"))
+    );
+
+    let mut receipt = roundtrip(FrameReceipt::<Log>::default());
+    receipt[1] = 3;
+    assert_eq!(FrameReceipt::<Log>::ssz_decode(&receipt), Err(Eip8141Error::InvalidStatus(3)));
+
+    assert_eq!(
+        TransactionFees::ssz_decode(&[0; 65]),
+        Err(Eip8141Error::InvalidSsz("container has trailing bytes"))
+    );
+
+    let five_topics = Log::new_unchecked(Address::ZERO, (1..=5).map(topic).collect(), Bytes::new());
+    let mut encoded = Vec::new();
+    five_topics.ssz_encode(&mut encoded);
+    assert_eq!(
+        Log::ssz_decode(&encoded),
+        Err(Eip8141Error::InvalidSsz("log has more than four topics"))
+    );
+}
+
+#[test]
+fn invalid_discriminants() {
     assert_eq!(FrameMode::try_from(4), Err(Eip8141Error::InvalidMode(4)));
     assert_eq!(FrameMode::try_from(3), Ok(FrameMode::Proof));
-    assert_eq!(FrameMode::try_from(5), Err(Eip8141Error::InvalidMode(5)));
-    assert!(FrameStatus::decode(&mut &[3u8][..]).is_err());
     assert_eq!(FrameStatus::try_from(3), Err(Eip8141Error::InvalidStatus(3)));
     assert_eq!(ApprovalScope::try_from(4), Err(Eip8141Error::InvalidScope(4)));
     for flags in 0..=u8::MAX {
@@ -84,98 +116,20 @@ fn invalid_discriminants_and_noncanonical_rlp() {
 }
 
 #[test]
-fn target_resolution() {
+fn zero_target_resolves_to_the_sender() {
     let sender = Address::repeat_byte(1);
     let mut frame = Frame::default();
+    assert_eq!(frame.target_address(), None);
     assert_eq!(frame.resolved_target(sender), sender);
-    frame.target = Address::ZERO.into();
-    assert_eq!(frame.resolved_target(sender), Address::ZERO);
+    frame.target = Address::repeat_byte(2);
+    assert_eq!(frame.resolved_target(sender), Address::repeat_byte(2));
 }
 
 #[cfg(feature = "borsh")]
 #[test]
 fn typed_fields_roundtrip_borsh() {
-    for address in [FrameAddress::Empty, Address::ZERO.into(), Address::repeat_byte(1).into()] {
-        let frame = Frame { target: address, ..Default::default() };
+    for target in [Address::ZERO, Address::repeat_byte(1)] {
+        let frame = Frame { target, ..Default::default() };
         assert_eq!(borsh::from_slice::<Frame>(&borsh::to_vec(&frame).unwrap()).unwrap(), frame);
     }
-}
-
-#[test]
-fn frame_gas_decode_errors_identify_the_dimension() {
-    let too_large = U256::from(u64::MAX) + U256::from(1);
-    for (fields, reason) in [
-        (
-            vec![too_large, U256::ZERO],
-            "invalid EIP-8141 frame format: execution gas exceeds 64 bits",
-        ),
-        (vec![U256::ZERO, too_large], "invalid EIP-8141 frame format: state gas exceeds 64 bits"),
-    ] {
-        let encoded = alloy_rlp::encode(fields);
-        assert_eq!(
-            FrameLimits::decode(&mut encoded.as_slice()),
-            Err(alloy_rlp::Error::Custom(reason))
-        );
-    }
-    roundtrip(FrameLimits { execution: u64::MAX, state: u64::MAX });
-}
-
-#[test]
-fn fee_decode_errors_identify_the_field() {
-    let mut too_large = vec![0; 33];
-    too_large[0] = 1;
-    for (index, reason) in
-        ["EIP-8141 max fee exceeds 256 bits", "EIP-8141 max priority fee per gas exceeds 256 bits"]
-            .into_iter()
-            .enumerate()
-    {
-        let mut fields = vec![Bytes::new(); 2];
-        fields[index] = Bytes::copy_from_slice(&too_large);
-        let encoded = alloy_rlp::encode(fields);
-        assert_eq!(
-            TransactionFees::decode(&mut encoded.as_slice()),
-            Err(alloy_rlp::Error::Custom(reason))
-        );
-    }
-}
-
-#[test]
-fn bounded_fields_preserve_rlp_canonicality_and_list_boundaries() {
-    for input in [
-        hex!("80").as_slice(),
-        hex!("c0").as_slice(),
-        hex!("c180").as_slice(),
-        hex!("c3808080").as_slice(),
-    ] {
-        assert!(FrameLimits::decode(&mut &*input).is_err());
-    }
-    // Noncanonical integer errors must not become field-bound errors.
-    assert_eq!(
-        FrameLimits::decode(&mut hex!("c382000180").as_slice()),
-        Err(alloy_rlp::Error::LeadingZero)
-    );
-    assert_eq!(
-        TransactionFees::decode(&mut hex!("c48200018080").as_slice()),
-        Err(alloy_rlp::Error::LeadingZero)
-    );
-    for input in [
-        hex!("80").as_slice(),
-        hex!("c0").as_slice(),
-        hex!("c180").as_slice(),
-        hex!("c480808080").as_slice(),
-    ] {
-        assert!(TransactionFees::decode(&mut &*input).is_err());
-    }
-    let mut encoded = alloy_rlp::encode(FrameLimits { execution: 1, state: 2 });
-    encoded.extend_from_slice(&alloy_rlp::encode(TransactionFees::default()));
-    let mut input = encoded.as_slice();
-    assert_eq!(FrameLimits::decode(&mut input), Ok(FrameLimits { execution: 1, state: 2 }));
-    assert_eq!(TransactionFees::decode(&mut input), Ok(TransactionFees::default()));
-    assert!(input.is_empty());
-}
-
-#[test]
-fn fee_budget_precedes_priority_fee_in_the_wire_encoding() {
-    let fees = TransactionFees { max_fee: U256::from(1), max_priority_fee_per_gas: U256::from(2) };
-    assert_eq!(alloy_rlp::encode(fees), hex!("c20102"));
 }
