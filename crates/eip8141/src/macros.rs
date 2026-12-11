@@ -1,7 +1,6 @@
 /// Implements the conversions shared by EIP-8141 `u8` discriminants.
 ///
-/// Every discriminant gets `From<Self> for u8`, `TryFrom<u8>`, and quantity serde. Passing an RLP
-/// error message additionally implements the single-byte RLP encoding used on the wire.
+/// Every discriminant gets `From<Self> for u8`, `TryFrom<u8>`, and quantity serde.
 macro_rules! impl_u8_discriminant {
     ($ty:ty, $error:ident) => {
         impl From<$ty> for u8 {
@@ -33,23 +32,39 @@ macro_rules! impl_u8_discriminant {
             }
         }
     };
-    ($ty:ty, $error:ident, $rlp_error:literal) => {
-        impl_u8_discriminant!($ty, $error);
+}
 
-        impl alloy_rlp::Encodable for $ty {
-            fn encode(&self, out: &mut dyn alloy_rlp::BufMut) {
-                alloy_rlp::Encodable::encode(&u8::from(*self), out);
-            }
-
-            fn length(&self) -> usize {
-                alloy_rlp::Encodable::length(&u8::from(*self))
-            }
+/// Implements [`Ssz`](crate::ssz::Ssz) for a pair of execution and state gas amounts, the SSZ
+/// `FrameGasAmounts`.
+macro_rules! impl_gas_amounts_ssz {
+    ($ty:ty) => {
+        impl $ty {
+            /// Byte length of the SSZ encoding.
+            pub(crate) const SSZ_LENGTH: usize = 16;
         }
 
-        impl alloy_rlp::Decodable for $ty {
-            fn decode(buf: &mut &[u8]) -> alloy_rlp::Result<Self> {
-                Self::try_from_u8(<u8 as alloy_rlp::Decodable>::decode(buf)?)
-                    .ok_or(alloy_rlp::Error::Custom($rlp_error))
+        impl crate::ssz::Ssz for $ty {
+            fn ssz_len(&self) -> usize {
+                Self::SSZ_LENGTH
+            }
+
+            fn ssz_encode(&self, out: &mut dyn alloy_primitives::bytes::BufMut) {
+                out.put_u64_le(self.execution);
+                out.put_u64_le(self.state);
+            }
+
+            fn ssz_decode(bytes: &[u8]) -> Result<Self, crate::Eip8141Error> {
+                let mut decoder = crate::ssz::ContainerDecoder::new(bytes);
+                let amounts = Self { execution: decoder.u64()?, state: decoder.u64()? };
+                decoder.finish::<0>()?;
+                Ok(amounts)
+            }
+
+            fn tree_root(&self) -> alloy_primitives::B256 {
+                crate::ssz::progressive_container_root([
+                    crate::ssz::u64_root(self.execution),
+                    crate::ssz::u64_root(self.state),
+                ])
             }
         }
     };

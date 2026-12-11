@@ -50,25 +50,19 @@ fn discriminants_use_quantities() {
 #[test]
 fn frame_json_fixture() {
     let expected = json!({
-        "mode":"0x2", "flags":"0x4", "target":"0x",
+        "mode":"0x2", "flags":"0x4", "target":Address::ZERO,
         "limits":{"execution":"0xffffffffffffffff","state":"0x0"},
         "value":"0x1", "data":"0xabcd"
     });
     let frame = Frame::new(
         FrameMode::Sender,
         4,
-        FrameAddress::Empty,
+        Address::ZERO,
         FrameLimits { execution: u64::MAX, state: 0 },
         U256::from(1),
         Bytes::from_static(&[0xab, 0xcd]),
     );
-    assert_eq!(roundtrip(frame.clone()), expected);
-    let mut null_target = expected.clone();
-    null_target["target"] = json!(null);
-    assert_eq!(serde_json::from_value::<Frame>(null_target).unwrap(), frame);
-    let mut malformed = expected;
-    malformed["target"] = json!("0x01");
-    assert!(serde_json::from_value::<Frame>(malformed).is_err());
+    assert_eq!(roundtrip(frame), expected);
 }
 
 #[test]
@@ -97,25 +91,6 @@ fn receipt_and_fee_json_fixtures() {
         gas_used: FrameGasUsed::default(),
         logs: vec!["generic log".to_owned()],
     });
-}
-
-#[test]
-fn optional_addresses_use_byte_strings() {
-    assert_eq!(roundtrip(FrameAddress::Empty), json!("0x"));
-    assert_eq!(roundtrip(FrameAddress::from(Address::ZERO)), json!(Address::ZERO));
-    assert_eq!(
-        roundtrip(FrameAddress::from(Address::repeat_byte(1))),
-        json!(Address::repeat_byte(1))
-    );
-    for empty in [json!(null), json!(""), json!([])] {
-        assert_eq!(serde_json::from_value::<FrameAddress>(empty).unwrap(), FrameAddress::Empty);
-    }
-    assert!(serde_json::from_value::<FrameAddress>(json!(vec![1; 20])).is_ok());
-    for size in [1, 19, 21, 31, 33] {
-        let bytes = Bytes::from(vec![1; size]);
-        assert!(serde_json::from_value::<FrameAddress>(json!(bytes)).is_err());
-        assert!(serde_json::from_value::<FrameAddress>(json!(vec![1; size])).is_err());
-    }
 }
 
 #[test]

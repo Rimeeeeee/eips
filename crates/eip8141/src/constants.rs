@@ -29,7 +29,7 @@ pub const FRAME_TX_DATA_TOKEN_STANDARD_COST: u64 = 4;
 /// floor tokens, producing a uniform 64 gas floor per byte.
 pub const FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN: u64 = 16;
 
-/// Floor gas charged per byte of an RLP-encoded frame.
+/// Floor gas charged per byte of an encoded frame, counting a proof frame's proof.
 pub const FRAME_TX_FLOOR_GAS_PER_BYTE: u64 = 4 * FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN;
 
 /// Protocol entry point caller used by `DEFAULT` and `VERIFY` frames.
@@ -85,6 +85,15 @@ pub const PROOF_FLAGS_MASK: u8 = 0;
 
 /// Byte length of the key and encoded message preceding a proof.
 pub const PROOF_CLAIM_LENGTH: usize = 64;
+
+/// Byte length of a proof frame's data: the claim followed by the proof length, see <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L252>.
+pub const PROOF_DATA_LENGTH: usize = PROOF_CLAIM_LENGTH + 4;
+
+/// SSZ signing domain type of frame transactions, see <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L37>.
+pub const DOMAIN_FRAME_TX: [u8; 4] = hex!("06000008");
+
+/// Maximum number of topics in a log, see <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L44>.
+pub const MAX_TOPICS_PER_LOG: usize = 4;
 
 /// Byte length of a leanSPHINCS public key, carried before the signature in the proof.
 pub const LEANSPHINCS_PUBLIC_KEY_LENGTH: usize = 36;

@@ -1,31 +1,37 @@
-//! Borrowed proof claims and leading-prefix validation.
+//! Proof claims and leading-prefix validation.
 
-use crate::{Eip8141Error, Frame, PROOF_CLAIM_LENGTH};
+use crate::{Eip8141Error, Frame, PROOF_CLAIM_LENGTH, PROOF_DATA_LENGTH};
 use alloy_primitives::B256;
 
-/// A claim's encoded key and message together with its unmodified proof bytes.
+/// A claim's encoded key and message together with the length of its proof.
 ///
-/// A zero message denotes the transaction's canonical signing hash. Parsing does not
-/// authenticate a claim: it is verified only after its verifier call succeeds.
+/// The proof itself travels beside the payload, at the index of its frame. A zero message
+/// denotes the transaction's canonical signing hash. Parsing does not authenticate a claim: it
+/// is verified only after its verifier call succeeds.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L245-L262>.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ProofClaim<'a> {
+pub struct ProofClaim {
     /// Signer or program key. For leanSPHINCS this is `keccak256(public_key)`.
     /// A valid proof frame requires a nonzero key.
     pub key: B256,
     /// Encoded message; zero denotes the canonical signing hash.
     pub msg: B256,
-    /// Bytes passed to the verifier after the key and resolved message.
-    pub proof: &'a [u8],
+    /// Byte length of the proof.
+    pub proof_len: u32,
 }
 
-impl<'a> ProofClaim<'a> {
-    /// Parses the 64-byte claim prefix, returning `None` when the data is shorter.
-    pub fn parse(data: &'a [u8]) -> Option<Self> {
-        let claim = data.get(..PROOF_CLAIM_LENGTH)?;
+impl ProofClaim {
+    /// Parses `key || msg || proof_len`, returning `None` for data of another length.
+    pub fn parse(data: &[u8]) -> Option<Self> {
+        if data.len() != PROOF_DATA_LENGTH {
+            return None;
+        }
+        let (claim, proof_len) = data.split_at(PROOF_CLAIM_LENGTH);
         Some(Self {
             key: B256::from_slice(&claim[..32]),
             msg: B256::from_slice(&claim[32..]),
-            proof: &data[PROOF_CLAIM_LENGTH..],
+            proof_len: u32::from_be_bytes(proof_len.try_into().ok()?),
         })
     }
 
@@ -41,7 +47,7 @@ pub const fn is_protocol_verifier(address: alloy_primitives::Address) -> bool {
     protocol_proof_length(address).is_some()
 }
 
-/// Returns the fixed witness length for a protocol verifier, excluding the claim prefix.
+/// Returns the fixed proof length for a protocol verifier.
 /// Returns `None` for contract verifiers and ordinary precompiles.
 pub const fn protocol_proof_length(address: alloy_primitives::Address) -> Option<usize> {
     match address {
@@ -57,6 +63,8 @@ pub const fn protocol_proof_length(address: alloy_primitives::Address) -> Option
 /// Validates every proof frame and requires them to form a leading prefix.
 ///
 /// Returns the number of proof frames, including zero. It does not execute verifiers.
+///
+/// Spec: <https://github.com/ethereum/EIPs/blob/f3d69cfabc2c65607c8d8dd6847bf38418073f4b/EIPS/eip-8141.md#L212-L219>.
 pub fn validate_proof_prefix(frames: &[Frame]) -> Result<usize, Eip8141Error> {
     let count = frames.iter().take_while(|frame| frame.mode.is_proof()).count();
     for frame in &frames[..count] {
@@ -72,38 +80,36 @@ pub fn validate_proof_prefix(frames: &[Frame]) -> Result<usize, Eip8141Error> {
 mod tests {
     use super::*;
     use crate::FrameMode;
-    use alloy_primitives::{Bytes, U256};
+    use alloy_primitives::{Address, Bytes, U256};
 
     fn proof(flags: u8, explicit: bool) -> Frame {
-        let mut data = vec![0; 67];
+        let mut data = vec![0; PROOF_DATA_LENGTH];
         data[0] = 1;
         data[32] = u8::from(explicit);
-        Frame { mode: FrameMode::Proof, flags, data: Bytes::from(data), ..Default::default() }
+        data[67] = 3;
+        Frame {
+            mode: FrameMode::Proof,
+            flags,
+            target: crate::SECP256K1_VERIFIER,
+            data: Bytes::from(data),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn proof_claim_parsing_and_message_resolution() {
-        assert_eq!(PROOF_CLAIM_LENGTH, 64);
         assert_eq!(protocol_proof_length(crate::LEANSPHINCS_VERIFIER), Some(5_682));
-        assert_eq!(ProofClaim::parse(&[0; 63]), None);
+        assert_eq!(ProofClaim::parse(&[0; 67]), None);
+        assert_eq!(ProofClaim::parse(&[0; 69]), None);
         let frame = proof(0, false);
         let claim = frame.proof().unwrap();
-        assert_eq!(claim.proof, &[0, 0, 0]);
+        assert_eq!(claim.proof_len, 3);
         let hash = B256::repeat_byte(7);
         assert_eq!(claim.resolved_message(hash), hash);
         assert_eq!(claim.msg, B256::ZERO);
         let frame = proof(0, true);
         let claim = frame.proof().unwrap();
         assert_eq!(claim.resolved_message(hash), claim.msg);
-    }
-
-    #[test]
-    fn mode_three_roundtrips_and_other_unknown_modes_are_rejected() {
-        let frame = proof(0, false);
-        let encoded = alloy_rlp::encode(&frame);
-        assert_eq!(alloy_rlp::decode_exact::<Frame>(&encoded).unwrap(), frame);
-        assert_eq!(FrameMode::try_from_u8(3), Some(FrameMode::Proof));
-        assert_eq!(FrameMode::try_from_u8(5), None);
     }
 
     #[test]
@@ -141,10 +147,20 @@ mod tests {
             Err(Eip8141Error::InvalidProof("value and state gas must be zero"))
         );
         frame.limits.state = 0;
-        frame.data = Bytes::from(vec![0; 64]);
+        frame.target = Address::ZERO;
+        assert_eq!(
+            frame.validate_proof_fields(),
+            Err(Eip8141Error::InvalidProof("verifier must be nonzero"))
+        );
+        frame.data = Bytes::from(vec![0; PROOF_DATA_LENGTH]);
         assert_eq!(
             frame.validate_proof_fields(),
             Err(Eip8141Error::InvalidProof("key must be nonzero"))
+        );
+        frame.data = Bytes::from(vec![1; PROOF_DATA_LENGTH - 1]);
+        assert_eq!(
+            frame.validate_proof_fields(),
+            Err(Eip8141Error::InvalidProof("expected mode PROOF and 68 data bytes"))
         );
     }
 }
