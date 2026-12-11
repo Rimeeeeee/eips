@@ -29,7 +29,7 @@ pub const FRAME_TX_DATA_TOKEN_STANDARD_COST: u64 = 4;
 /// floor tokens, producing a uniform 64 gas floor per byte.
 pub const FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN: u64 = 16;
 
-/// Floor gas charged per byte of an RLP-encoded frame.
+/// Floor gas charged per byte of an encoded frame, counting a proof frame's proof.
 pub const FRAME_TX_FLOOR_GAS_PER_BYTE: u64 = 4 * FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN;
 
 /// Protocol entry point caller used by `DEFAULT` and `VERIFY` frames.
