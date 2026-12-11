@@ -29,6 +29,9 @@ pub const FRAME_TX_DATA_TOKEN_STANDARD_COST: u64 = 4;
 /// floor tokens, producing a uniform 64 gas floor per byte.
 pub const FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN: u64 = 16;
 
+/// Floor gas charged per byte of an RLP-encoded frame.
+pub const FRAME_TX_FLOOR_GAS_PER_BYTE: u64 = 4 * FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN;
+
 /// Protocol entry point caller used by `DEFAULT` and `VERIFY` frames.
 pub const ENTRY_POINT: Address = Address::new(hex!("00000000000000000000000000000000000000aa"));
 
@@ -99,3 +102,9 @@ pub const P256_VERIFIER: Address = Address::new(hex!("00000000000000000000000000
 /// Provisional Hegotá devnet-0 claim-only protocol verifier address.
 pub const LEANSPHINCS_VERIFIER: Address =
     Address::new(hex!("00000000000000000000000000000000000081a3"));
+
+/// Selector for the default account's set-delegate operation.
+pub const SET_DELEGATE_SELECTOR: [u8; 4] = hex!("ca5eb5e1");
+
+/// Selector followed by the 20-byte delegate address.
+pub const SET_DELEGATE_DATA_LENGTH: usize = 24;
