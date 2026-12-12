@@ -48,15 +48,8 @@ pub const MAX_FRAMES: usize = 64;
 pub const SECP256K1N: U256 =
     U256::from_be_bytes(hex!("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"));
 
-/// Order of the NIST P-256 curve used by EIP-8141 signatures.
-pub const SECP256R1N: U256 =
-    U256::from_be_bytes(hex!("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"));
-
 /// Byte length of a secp256k1 protocol proof: `v || r || s`.
 pub const SECP256K1_SIGNATURE_LENGTH: usize = 65;
-
-/// Byte length of a P-256 protocol proof: `r || s || qx || qy`.
-pub const P256_SIGNATURE_LENGTH: usize = 128;
 
 /// Maximum validation work for public mempool admission.
 pub const MAX_VERIFY_GAS: u64 = 100_000;
@@ -95,9 +88,6 @@ pub const LEANSPHINCS_SIGNATURE_LENGTH: usize = 5_646;
 /// Provisional Hegotá devnet-0 claim-only protocol verifier address.
 pub const SECP256K1_VERIFIER: Address =
     Address::new(hex!("00000000000000000000000000000000000081a1"));
-
-/// Provisional Hegotá devnet-0 claim-only protocol verifier address.
-pub const P256_VERIFIER: Address = Address::new(hex!("00000000000000000000000000000000000081a2"));
 
 /// Provisional Hegotá devnet-0 claim-only protocol verifier address.
 pub const LEANSPHINCS_VERIFIER: Address =

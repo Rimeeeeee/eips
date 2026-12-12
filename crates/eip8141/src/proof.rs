@@ -46,7 +46,6 @@ pub const fn is_protocol_verifier(address: alloy_primitives::Address) -> bool {
 pub const fn protocol_proof_length(address: alloy_primitives::Address) -> Option<usize> {
     match address {
         crate::SECP256K1_VERIFIER => Some(crate::SECP256K1_SIGNATURE_LENGTH),
-        crate::P256_VERIFIER => Some(crate::P256_SIGNATURE_LENGTH),
         crate::LEANSPHINCS_VERIFIER => {
             Some(crate::LEANSPHINCS_PUBLIC_KEY_LENGTH + crate::LEANSPHINCS_SIGNATURE_LENGTH)
         }
@@ -72,7 +71,7 @@ pub fn validate_proof_prefix(frames: &[Frame]) -> Result<usize, Eip8141Error> {
 mod tests {
     use super::*;
     use crate::FrameMode;
-    use alloy_primitives::{Bytes, U256};
+    use alloy_primitives::{Bytes, U256, address};
 
     fn proof(flags: u8, explicit: bool) -> Frame {
         let mut data = vec![0; 67];
@@ -85,6 +84,10 @@ mod tests {
     fn proof_claim_parsing_and_message_resolution() {
         assert_eq!(PROOF_CLAIM_LENGTH, 64);
         assert_eq!(protocol_proof_length(crate::LEANSPHINCS_VERIFIER), Some(5_682));
+        assert_eq!(
+            protocol_proof_length(address!("00000000000000000000000000000000000081a2")),
+            None
+        );
         assert_eq!(ProofClaim::parse(&[0; 63]), None);
         let frame = proof(0, false);
         let claim = frame.proof().unwrap();
