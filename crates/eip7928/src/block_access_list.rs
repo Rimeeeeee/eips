@@ -405,8 +405,17 @@ pub mod bal {
         /// EIP-7928 specifies that the total cost of the block access list items must not exceed
         /// the gas limit. Each item costs [`crate::constants::ITEM_COST`] gas.
         pub fn validate_gas_limit(&self, gas_limit: u64) -> Result<(), BlockAccessListGasError> {
+            self.validate_gas_limit_with_system_items(gas_limit, 0)
+        }
+
+        /// Validates the gas limit with an allowance for items that system calls add.
+        pub fn validate_gas_limit_with_system_items(
+            &self,
+            gas_limit: u64,
+            system_items: u64,
+        ) -> Result<(), BlockAccessListGasError> {
             let items = self.total_bal_items();
-            if items > gas_limit / crate::constants::ITEM_COST as u64 {
+            if items.saturating_sub(system_items) > gas_limit / crate::constants::ITEM_COST as u64 {
                 return Err(BlockAccessListGasError::new(items, gas_limit));
             }
             Ok(())
@@ -2058,6 +2067,8 @@ mod hash_tests {
 
         assert_eq!(bal.total_bal_items(), 3);
         assert_eq!(bal.validate_gas_limit(3 * ITEM_COST as u64), Ok(()));
+        assert_eq!(bal.validate_gas_limit_with_system_items(0, 3), Ok(()));
+        assert!(bal.validate_gas_limit_with_system_items(0, 2).is_err());
     }
 
     #[test]

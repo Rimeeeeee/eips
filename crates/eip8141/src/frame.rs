@@ -237,23 +237,41 @@ impl Frame {
         crate::ProofClaim::parse(&self.data)
     }
 
+    /// Returns the number of proof bytes eligible for the protocol signature floor.
+    pub fn protocol_signature_len(&self, sender: Address) -> u64 {
+        if !self.mode.is_proof() {
+            return 0;
+        }
+        let verifier = self.resolved_target(sender);
+        let (field_len, proof_len) = match verifier {
+            crate::SECP256K1_VERIFIER => (32, crate::SECP256K1_SIGNATURE_LENGTH),
+            crate::LEANSPHINCS_VERIFIER => {
+                (crate::LEANSPHINCS_PUBLIC_KEY_LENGTH, crate::LEANSPHINCS_SIGNATURE_LENGTH)
+            }
+            _ => return 0,
+        };
+        if self.data.len() == 2 + 2 * field_len + proof_len
+            && self.data.starts_with(&[field_len as u8; 2])
+        {
+            proof_len as u64
+        } else {
+            0
+        }
+    }
+
     /// Validates proof-specific fields without executing the verifier.
     ///
     /// Non-proof frames are rejected. Ordering is checked separately by
     /// [`crate::validate_proof_prefix`].
     pub fn validate_proof_fields(&self) -> Result<(), crate::Eip8141Error> {
-        let claim = self.proof().ok_or(crate::Eip8141Error::InvalidProof(
-            "expected mode PROOF and at least 64 data bytes",
-        ))?;
+        self.proof().ok_or(crate::Eip8141Error::InvalidProof("invalid proof claim"))?;
         if self.has_reserved_flags() {
             return Err(crate::Eip8141Error::InvalidProof("flags are not valid for PROOF"));
         }
         if !self.value.is_zero() || self.limits.state != 0 {
             return Err(crate::Eip8141Error::InvalidProof("value and state gas must be zero"));
         }
-        if claim.key.is_zero() {
-            return Err(crate::Eip8141Error::InvalidProof("key must be nonzero"));
-        }
+
         Ok(())
     }
 

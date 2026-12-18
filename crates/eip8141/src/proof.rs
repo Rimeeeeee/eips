@@ -1,37 +1,46 @@
 //! Borrowed proof claims and leading-prefix validation.
 
-use crate::{Eip8141Error, Frame, PROOF_CLAIM_LENGTH};
-use alloy_primitives::{Address, B256};
+use crate::{Eip8141Error, Frame};
+use alloy_primitives::Address;
 
-/// A claim's encoded key and message together with its unmodified proof bytes.
-///
-/// A zero message denotes the transaction's canonical signing hash. Parsing does not
-/// authenticate a claim: it is verified only after its verifier call succeeds.
+/// A proof frame's encoded claim and witness.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProofClaim<'a> {
-    /// Signer or program key. For leanSPHINCS this is `keccak256(public_key)`.
-    /// A valid proof frame requires a nonzero key.
-    pub key: B256,
-    /// Encoded message; zero denotes the canonical signing hash.
-    pub msg: B256,
-    /// Bytes passed to the verifier after the key and resolved message.
+    /// Both length bytes followed by the key and the encoded message.
+    pub encoded: &'a [u8],
+    /// Nonzero signer or program key.
+    pub key: &'a [u8],
+    /// Message, possibly a sentinel for the transaction's signing hash.
+    pub msg: &'a [u8],
+    /// Witness bytes after the encoded claim.
     pub proof: &'a [u8],
 }
 
 impl<'a> ProofClaim<'a> {
-    /// Parses the 64-byte claim prefix, returning `None` when the data is shorter.
+    /// Parses the length-prefixed claim without authenticating its proof.
     pub fn parse(data: &'a [u8]) -> Option<Self> {
-        let claim = data.get(..PROOF_CLAIM_LENGTH)?;
-        Some(Self {
-            key: B256::from_slice(&claim[..32]),
-            msg: B256::from_slice(&claim[32..]),
-            proof: &data[PROOF_CLAIM_LENGTH..],
-        })
+        let [key_len, msg_len, ..] = data else { return None };
+        if !(32..=64).contains(key_len) || !(32..=64).contains(msg_len) {
+            return None;
+        }
+        let msg_start = 2 + usize::from(*key_len);
+        let end = msg_start + usize::from(*msg_len);
+        let encoded = data.get(..end)?;
+        let key = &encoded[2..msg_start];
+        if key.iter().all(|byte| *byte == 0) {
+            return None;
+        }
+        Some(Self { encoded, key, msg: &encoded[msg_start..], proof: &data[end..] })
     }
 
-    /// Resolves a zero encoded message without changing the introspectable claim.
-    pub fn resolved_message(self, signature_hash: B256) -> B256 {
-        if self.msg.is_zero() { signature_hash } else { self.msg }
+    /// Returns whether the message encodes the 32-byte or 40-byte signing hash.
+    pub fn uses_signing_hash(self) -> bool {
+        matches!(self.msg.len(), 32 | 40) && self.msg.iter().all(|byte| *byte == 0)
+    }
+
+    /// Resolves a signing-hash sentinel and preserves all other messages as encoded.
+    pub fn resolved_message<'b>(&'b self, signing_hash: &'b [u8; 40]) -> &'b [u8] {
+        if self.uses_signing_hash() { &signing_hash[..self.msg.len()] } else { self.msg }
     }
 }
 
@@ -46,9 +55,7 @@ pub const fn is_protocol_verifier(address: Address) -> bool {
 pub const fn protocol_proof_length(address: Address) -> Option<usize> {
     match address {
         crate::SECP256K1_VERIFIER => Some(crate::SECP256K1_SIGNATURE_LENGTH),
-        crate::LEANSPHINCS_VERIFIER => {
-            Some(crate::LEANSPHINCS_PUBLIC_KEY_LENGTH + crate::LEANSPHINCS_SIGNATURE_LENGTH)
-        }
+        crate::LEANSPHINCS_VERIFIER => Some(crate::LEANSPHINCS_SIGNATURE_LENGTH),
         _ => None,
     }
 }
@@ -74,30 +81,30 @@ mod tests {
     use alloy_primitives::{Bytes, U256, address};
 
     fn proof(flags: u8, explicit: bool) -> Frame {
-        let mut data = vec![0; 67];
-        data[0] = 1;
-        data[32] = u8::from(explicit);
+        let mut data = vec![0; 69];
+        data[..3].copy_from_slice(&[32, 32, 1]);
+        data[34] = u8::from(explicit);
         Frame { mode: FrameMode::Proof, flags, data: Bytes::from(data), ..Default::default() }
     }
 
     #[test]
     fn proof_claim_parsing_and_message_resolution() {
-        assert_eq!(PROOF_CLAIM_LENGTH, 64);
-        assert_eq!(protocol_proof_length(crate::LEANSPHINCS_VERIFIER), Some(5_682));
+        assert_eq!(crate::MIN_PROOF_CLAIM_LENGTH, 66);
+        assert_eq!(protocol_proof_length(crate::LEANSPHINCS_VERIFIER), Some(6_772));
         assert_eq!(
             protocol_proof_length(address!("00000000000000000000000000000000000081a2")),
             None
         );
-        assert_eq!(ProofClaim::parse(&[0; 63]), None);
+        assert_eq!(ProofClaim::parse(&[0; 65]), None);
         let frame = proof(0, false);
         let claim = frame.proof().unwrap();
         assert_eq!(claim.proof, &[0, 0, 0]);
-        let hash = B256::repeat_byte(7);
-        assert_eq!(claim.resolved_message(hash), hash);
-        assert_eq!(claim.msg, B256::ZERO);
+        let hash = [7; 40];
+        assert_eq!(claim.resolved_message(&hash), &hash[..32]);
+        assert_eq!(claim.msg, &[0; 32]);
         let frame = proof(0, true);
         let claim = frame.proof().unwrap();
-        assert_eq!(claim.resolved_message(hash), claim.msg);
+        assert_eq!(claim.resolved_message(&hash), claim.msg);
     }
 
     #[test]
@@ -153,18 +160,20 @@ mod tests {
             Err(Eip8141Error::InvalidProof("value and state gas must be zero"))
         );
         frame.limits.state = 0;
-        frame.data = frame.data.slice(..64);
+        frame.data = frame.data.slice(..66);
         assert_eq!(frame.validate_proof_fields(), Ok(()));
         assert!(frame.proof().unwrap().proof.is_empty());
-        frame.data = frame.data.slice(..63);
+        frame.data = frame.data.slice(..65);
         assert_eq!(
             frame.validate_proof_fields(),
-            Err(Eip8141Error::InvalidProof("expected mode PROOF and at least 64 data bytes"))
+            Err(Eip8141Error::InvalidProof("invalid proof claim"))
         );
-        frame.data = Bytes::from(vec![0; 64]);
+        let mut data = vec![0; 66];
+        data[..2].copy_from_slice(&[32, 32]);
+        frame.data = data.into();
         assert_eq!(
             frame.validate_proof_fields(),
-            Err(Eip8141Error::InvalidProof("key must be nonzero"))
+            Err(Eip8141Error::InvalidProof("invalid proof claim"))
         );
     }
 }
