@@ -8,7 +8,7 @@ use alloy_primitives::{Address, U256, hex};
 pub const FRAME_TX_TYPE: u8 = 0x06;
 
 /// Intrinsic gas cost for an EIP-8141 frame transaction.
-pub const FRAME_TX_INTRINSIC_COST: u64 = 12_000;
+pub const FRAME_TX_INTRINSIC_COST: u64 = 9_000;
 
 /// Fixed gas cost charged per frame.
 pub const FRAME_TX_PER_FRAME_COST: u64 = 475;
