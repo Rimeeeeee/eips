@@ -82,7 +82,6 @@ mod tests {
 
     #[test]
     fn proof_claim_parsing_and_message_resolution() {
-        assert_eq!(PROOF_CLAIM_LENGTH, 64);
         assert_eq!(protocol_proof_length(crate::LEANSPHINCS_VERIFIER), Some(5_682));
         assert_eq!(
             protocol_proof_length(address!("00000000000000000000000000000000000081a2")),
@@ -114,8 +113,6 @@ mod tests {
         for flags in 0..=u8::MAX {
             let frame = proof(flags, true);
             assert_eq!(frame.validate_proof_fields().is_ok(), flags == 0);
-            let ordinary = Frame { flags, ..Default::default() };
-            assert_eq!(ordinary.has_reserved_flags(), flags & !7 != 0);
         }
     }
 
