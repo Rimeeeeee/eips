@@ -1,7 +1,7 @@
 //! Borrowed proof claims and leading-prefix validation.
 
 use crate::{Eip8141Error, Frame, PROOF_CLAIM_LENGTH};
-use alloy_primitives::B256;
+use alloy_primitives::{Address, B256};
 
 /// A claim's encoded key and message together with its unmodified proof bytes.
 ///
@@ -37,13 +37,13 @@ impl<'a> ProofClaim<'a> {
 
 /// Returns whether an address is reserved for native proof-frame verification.
 /// Ordinary message calls to these addresses must halt instead of executing code.
-pub const fn is_protocol_verifier(address: alloy_primitives::Address) -> bool {
+pub const fn is_protocol_verifier(address: Address) -> bool {
     protocol_proof_length(address).is_some()
 }
 
 /// Returns the fixed witness length for a protocol verifier, excluding the claim prefix.
 /// Returns `None` for contract verifiers and ordinary precompiles.
-pub const fn protocol_proof_length(address: alloy_primitives::Address) -> Option<usize> {
+pub const fn protocol_proof_length(address: Address) -> Option<usize> {
     match address {
         crate::SECP256K1_VERIFIER => Some(crate::SECP256K1_SIGNATURE_LENGTH),
         crate::LEANSPHINCS_VERIFIER => {
@@ -123,6 +123,15 @@ mod tests {
     fn proof_fields_and_prefix_are_enforced() {
         assert_eq!(validate_proof_prefix(&[]), Ok(0));
         assert_eq!(validate_proof_prefix(&[proof(0, false), Frame::default()]), Ok(1));
+        assert_eq!(validate_proof_prefix(&[proof(0, false), proof(0, true)]), Ok(2));
+        assert_eq!(
+            validate_proof_prefix(&[proof(0, false), proof(0, true), Frame::default()]),
+            Ok(2)
+        );
+        assert_eq!(
+            validate_proof_prefix(&[proof(0, false), Frame::default(), proof(0, true)]),
+            Err(Eip8141Error::InvalidProof("proof frames must form a leading prefix"))
+        );
         assert_eq!(
             validate_proof_prefix(&[Frame::default(), proof(0, false)]),
             Err(Eip8141Error::InvalidProof("proof frames must form a leading prefix"))
@@ -144,6 +153,14 @@ mod tests {
             Err(Eip8141Error::InvalidProof("value and state gas must be zero"))
         );
         frame.limits.state = 0;
+        frame.data = frame.data.slice(..64);
+        assert_eq!(frame.validate_proof_fields(), Ok(()));
+        assert!(frame.proof().unwrap().proof.is_empty());
+        frame.data = frame.data.slice(..63);
+        assert_eq!(
+            frame.validate_proof_fields(),
+            Err(Eip8141Error::InvalidProof("expected mode PROOF and at least 64 data bytes"))
+        );
         frame.data = Bytes::from(vec![0; 64]);
         assert_eq!(
             frame.validate_proof_fields(),
