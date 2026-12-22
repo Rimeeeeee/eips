@@ -305,6 +305,14 @@ pub struct TransactionFees {
     pub max_priority_fee_per_gas: U256,
 }
 
+impl TransactionFees {
+    /// Returns whether both fee fields fit the EIP-8141 unsigned 128-bit limit.
+    pub fn fits_u128(&self) -> bool {
+        self.max_fee <= crate::MAX_FRAME_FEE
+            && self.max_priority_fee_per_gas <= crate::MAX_FRAME_FEE
+    }
+}
+
 impl Decodable for TransactionFees {
     fn decode(buf: &mut &[u8]) -> alloy_rlp::Result<Self> {
         let mut fields = Header::decode_bytes(buf, true)?;

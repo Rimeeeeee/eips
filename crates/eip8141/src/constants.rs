@@ -8,7 +8,10 @@ use alloy_primitives::{Address, U256, hex};
 pub const FRAME_TX_TYPE: u8 = 0x06;
 
 /// Intrinsic gas cost for an EIP-8141 frame transaction.
-pub const FRAME_TX_INTRINSIC_COST: u64 = 9_000;
+pub const FRAME_TX_INTRINSIC_COST: u64 = 12_000;
+
+/// Maximum value of either fee field in an EIP-8141 transaction.
+pub const MAX_FRAME_FEE: U256 = U256::from_limbs([u64::MAX, u64::MAX, 0, 0]);
 
 /// Fixed gas cost charged per frame.
 pub const FRAME_TX_PER_FRAME_COST: u64 = 475;
@@ -103,14 +106,20 @@ pub const LEANSPHINCS_VERIFIER: Address =
 pub const DEFAULT_ACCOUNT: Address = Address::new(hex!("0000000000000000000000000000000000008141"));
 
 /// Selector for the native default account's set-key operation.
-pub const SET_KEY_SELECTOR: [u8; 4] = hex!("327ef592");
+pub const SET_KEY_SELECTOR: [u8; 1] = [0x01];
 
 /// First storage word of the native default account's verifier and key.
 pub const DEFAULT_ACCOUNT_KEY_SLOT: U256 =
     U256::from_be_bytes(hex!("4cf110af0614b7abfdf5bfd60516d2af6541bc1d8bea938b4179b8d8c495c500"));
 
 /// Selector for the default account's set-delegate operation.
-pub const SET_DELEGATE_SELECTOR: [u8; 4] = hex!("ca5eb5e1");
+pub const SET_DELEGATE_SELECTOR: [u8; 1] = [0x00];
 
 /// Selector followed by the 20-byte delegate address.
-pub const SET_DELEGATE_DATA_LENGTH: usize = 24;
+pub const SET_DELEGATE_DATA_LENGTH: usize = 21;
+
+/// Selector for the default account's vouch operation.
+pub const VOUCH_SELECTOR: [u8; 1] = [0x02];
+
+/// Selector followed by the 32-byte vouch key and 32-byte value.
+pub const VOUCH_DATA_LENGTH: usize = 65;
