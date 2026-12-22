@@ -405,9 +405,33 @@ pub mod bal {
         /// EIP-7928 specifies that the total cost of the block access list items must not exceed
         /// the gas limit. Each item costs [`crate::constants::ITEM_COST`] gas.
         pub fn validate_gas_limit(&self, gas_limit: u64) -> Result<(), BlockAccessListGasError> {
+            self.validate_gas_limit_with_system_items(gas_limit, 0)
+        }
+
+        /// Checks the EIP-7928 item limit with the fixed system call allowance from EIP-8483.
+        pub fn validate_gas_limit_for_fork(
+            &self,
+            gas_limit: u64,
+            eip8483_active: bool,
+        ) -> Result<(), BlockAccessListGasError> {
+            const BAL_SYSTEM_ITEMS: u64 = 12_000;
+            self.validate_gas_limit_with_system_items(
+                gas_limit,
+                if eip8483_active { BAL_SYSTEM_ITEMS } else { 0 },
+            )
+        }
+
+        /// Validates the gas limit with an allowance for items that system calls add.
+        pub fn validate_gas_limit_with_system_items(
+            &self,
+            gas_limit: u64,
+            system_items: u64,
+        ) -> Result<(), BlockAccessListGasError> {
             let items = self.total_bal_items();
-            if items > gas_limit / crate::constants::ITEM_COST as u64 {
-                return Err(BlockAccessListGasError::new(items, gas_limit));
+            let max_items =
+                (gas_limit / crate::constants::ITEM_COST as u64).saturating_add(system_items);
+            if items > max_items {
+                return Err(BlockAccessListGasError { items, max_items, gas_limit });
             }
             Ok(())
         }
@@ -1073,7 +1097,7 @@ pub mod bal {
 pub struct BlockAccessListGasError {
     /// Number of block access list items.
     pub items: u64,
-    /// Maximum number of block access list items allowed by the gas limit.
+    /// Maximum number of block access list items, including any system call allowance.
     pub max_items: u64,
     /// Block gas limit used for validation.
     pub gas_limit: u64,
@@ -2058,6 +2082,8 @@ mod hash_tests {
 
         assert_eq!(bal.total_bal_items(), 3);
         assert_eq!(bal.validate_gas_limit(3 * ITEM_COST as u64), Ok(()));
+        assert_eq!(bal.validate_gas_limit_with_system_items(0, 3), Ok(()));
+        assert!(bal.validate_gas_limit_with_system_items(0, 2).is_err());
     }
 
     #[test]
@@ -2088,6 +2114,24 @@ mod hash_tests {
             bal.validate_gas_limit(gas_limit),
             Err(super::BlockAccessListGasError::new(3, gas_limit))
         );
+    }
+
+    #[test]
+    fn bal_validate_gas_limit_for_fork() {
+        let gas_limit = 30_000_000;
+        for (eip8483_active, items) in [(false, 15_000), (true, 27_000)] {
+            let bal = Bal::new(vec![AccountChanges {
+                storage_reads: (1..items).map(U256::from).collect(),
+                ..Default::default()
+            }]);
+            assert_eq!(bal.validate_gas_limit_for_fork(gas_limit, eip8483_active), Ok(()));
+
+            let gas_limit = gas_limit - 1;
+            assert_eq!(
+                bal.validate_gas_limit_for_fork(gas_limit, eip8483_active),
+                Err(super::BlockAccessListGasError { items, max_items: items - 1, gas_limit })
+            );
+        }
     }
 }
 

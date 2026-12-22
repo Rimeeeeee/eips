@@ -10,6 +10,9 @@ pub const FRAME_TX_TYPE: u8 = 0x06;
 /// Intrinsic gas cost for an EIP-8141 frame transaction.
 pub const FRAME_TX_INTRINSIC_COST: u64 = 12_000;
 
+/// Maximum value of either fee field in an EIP-8141 transaction.
+pub const MAX_FRAME_FEE: U256 = U256::from_limbs([u64::MAX, u64::MAX, 0, 0]);
+
 /// Fixed gas cost charged per frame.
 pub const FRAME_TX_PER_FRAME_COST: u64 = 475;
 
@@ -31,6 +34,9 @@ pub const FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN: u64 = 16;
 
 /// Floor gas charged per byte of an RLP-encoded frame.
 pub const FRAME_TX_FLOOR_GAS_PER_BYTE: u64 = 4 * FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN;
+
+/// Floor gas charged per byte of a fixed-length protocol-verifier signature.
+pub const SIGNATURE_FLOOR_GAS_PER_BYTE: u64 = 48;
 
 /// Protocol entry point caller used by `DEFAULT` and `VERIFY` frames.
 pub const ENTRY_POINT: Address = Address::new(hex!("00000000000000000000000000000000000000aa"));
@@ -76,14 +82,17 @@ pub const FRAME_FLAGS_MASK: u8 = APPROVE_SCOPE_MASK | ATOMIC_BATCH_FLAG;
 /// Flags permitted on PROOF frames.
 pub const PROOF_FLAGS_MASK: u8 = 0;
 
-/// Byte length of the key and encoded message preceding a proof.
-pub const PROOF_CLAIM_LENGTH: usize = 64;
+/// Minimum encoded claim size, including the two length bytes.
+pub const MIN_PROOF_CLAIM_LENGTH: usize = 66;
 
-/// Byte length of a leanSPHINCS public key, carried before the signature in the proof.
-pub const LEANSPHINCS_PUBLIC_KEY_LENGTH: usize = 36;
+/// Maximum encoded claim size, including the two length bytes.
+pub const MAX_PROOF_CLAIM_LENGTH: usize = 130;
 
-/// Byte length of a leanSPHINCS signature with the leanVM beta.3 parameters.
-pub const LEANSPHINCS_SIGNATURE_LENGTH: usize = 5_646;
+/// Byte length of a leanSPHINCS public key.
+pub const LEANSPHINCS_PUBLIC_KEY_LENGTH: usize = 40;
+
+/// Byte length of a leanSPHINCS signature with the devnet-1 parameters.
+pub const LEANSPHINCS_SIGNATURE_LENGTH: usize = 6_772;
 
 /// Provisional Hegotá devnet-0 address of the claim-only secp256k1 protocol verifier.
 pub const SECP256K1_VERIFIER: Address =
@@ -93,8 +102,24 @@ pub const SECP256K1_VERIFIER: Address =
 pub const LEANSPHINCS_VERIFIER: Address =
     Address::new(hex!("00000000000000000000000000000000000081a3"));
 
+/// Reserved address designating the native default account code.
+pub const DEFAULT_ACCOUNT: Address = Address::new(hex!("0000000000000000000000000000000000008141"));
+
+/// Selector for the native default account's set-key operation.
+pub const SET_KEY_SELECTOR: [u8; 1] = [0x01];
+
+/// First storage word of the native default account's verifier and key.
+pub const DEFAULT_ACCOUNT_KEY_SLOT: U256 =
+    U256::from_be_bytes(hex!("4cf110af0614b7abfdf5bfd60516d2af6541bc1d8bea938b4179b8d8c495c500"));
+
 /// Selector for the default account's set-delegate operation.
-pub const SET_DELEGATE_SELECTOR: [u8; 4] = hex!("ca5eb5e1");
+pub const SET_DELEGATE_SELECTOR: [u8; 1] = [0x00];
 
 /// Selector followed by the 20-byte delegate address.
-pub const SET_DELEGATE_DATA_LENGTH: usize = 24;
+pub const SET_DELEGATE_DATA_LENGTH: usize = 21;
+
+/// Selector for the default account's vouch operation.
+pub const VOUCH_SELECTOR: [u8; 1] = [0x02];
+
+/// Selector followed by the 32-byte vouch key and 32-byte value.
+pub const VOUCH_DATA_LENGTH: usize = 65;
