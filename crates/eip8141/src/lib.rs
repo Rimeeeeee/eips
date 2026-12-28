@@ -44,3 +44,5 @@ pub use receipt::*;
 
 mod proof;
 pub use proof::*;
+
+pub mod ssz;

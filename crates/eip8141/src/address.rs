@@ -6,11 +6,10 @@ use crate::Eip8141Error;
 /// An empty or explicit address in a frame transaction.
 ///
 /// Empty targets resolve to the transaction sender.
-/// RLP encodes the empty case as an empty byte string, preserving the EIP-8141 wire format.
+/// RLP encodes the empty case as an empty byte string, which is not valid in a network transaction.
 /// JSON uses hex byte strings, including `"0x"` for the empty case; `null` also deserializes as
 /// empty.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[cfg_attr(feature = "borsh", derive(borsh::BorshSerialize, borsh::BorshDeserialize))]
 pub enum FrameAddress {
     /// The address is omitted.
@@ -102,6 +101,18 @@ impl Decodable for FrameAddress {
     fn decode(buf: &mut &[u8]) -> alloy_rlp::Result<Self> {
         Self::try_from(Header::decode_bytes(buf, false)?)
             .map_err(|_| alloy_rlp::Error::Custom("invalid EIP-8141 address length"))
+    }
+}
+
+// Only explicit addresses are valid in a network transaction.
+#[cfg(feature = "arbitrary")]
+impl<'a> arbitrary::Arbitrary<'a> for FrameAddress {
+    fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
+        u.arbitrary().map(Self::Address)
+    }
+
+    fn size_hint(depth: usize) -> (usize, Option<usize>) {
+        Address::size_hint(depth)
     }
 }
 
