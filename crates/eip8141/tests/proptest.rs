@@ -21,21 +21,17 @@ fn address() -> impl Strategy<Value = Address> {
     prop_oneof![Just(Address::ZERO), any::<[u8; 20]>().prop_map(Address::from),]
 }
 
-fn frame_address() -> impl Strategy<Value = FrameAddress> {
-    prop_oneof![Just(FrameAddress::Empty), address().prop_map(FrameAddress::from)]
-}
-
 fn bytes() -> impl Strategy<Value = Bytes> {
     prop::collection::vec(any::<u8>(), 0..260).prop_map(Bytes::from)
 }
 
 fn frame() -> impl Strategy<Value = Frame> {
-    (0u8..4, any::<u8>(), frame_address(), gas(), gas(), value(), bytes()).prop_map(
+    (0u8..4, any::<u8>(), address(), gas(), gas(), value(), bytes()).prop_map(
         |(mode, flags, target, execution, state, value, data)| {
             Frame::new(
                 FrameMode::try_from(mode).unwrap(),
                 flags,
-                target,
+                target.into(),
                 FrameLimits { execution, state },
                 value,
                 data,
