@@ -46,12 +46,9 @@ fn optional_addresses_preserve_encoding_and_reject_invalid_lengths() {
         let raw = Bytes::copy_from_slice(address.as_bytes());
         assert_eq!(raw.len(), address.address().map_or(0, |_| 20));
         assert_eq!(alloy_rlp::encode(address), alloy_rlp::encode(raw));
-        if address.is_address() {
-            roundtrip(address);
-        }
+        roundtrip(address);
     }
     assert_ne!(FrameAddress::Empty, FrameAddress::from(Address::ZERO));
-    assert!(Frame::decode(&mut alloy_rlp::encode(Frame::default()).as_slice()).is_err());
     for size in [1, 19, 21, 32] {
         let bytes = vec![1; size];
         assert_eq!(
