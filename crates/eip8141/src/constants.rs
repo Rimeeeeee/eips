@@ -32,7 +32,10 @@ pub const FRAME_TX_DATA_TOKEN_STANDARD_COST: u64 = 4;
 /// floor tokens, producing a uniform 64 gas floor per byte.
 pub const FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN: u64 = 16;
 
-/// Floor gas charged per byte of an RLP-encoded frame.
+/// Bytes the floor counts per frame besides its data: mode, flags, target, limits and value.
+pub const FRAME_FLOOR_FIXED_LENGTH: usize = 70;
+
+/// Floor gas charged per byte counted by [`Frame::floor_len`](crate::Frame::floor_len).
 pub const FRAME_TX_FLOOR_GAS_PER_BYTE: u64 = 4 * FRAME_TX_TOTAL_COST_FLOOR_PER_TOKEN;
 
 /// Floor gas charged per byte of a fixed-length protocol-verifier signature.
@@ -78,6 +81,12 @@ pub const ATOMIC_BATCH_FLAG: u8 = 0x04;
 
 /// Mask of flag bits permitted on ordinary, non-proof frames.
 pub const FRAME_FLAGS_MASK: u8 = APPROVE_SCOPE_MASK | ATOMIC_BATCH_FLAG;
+
+/// SSZ signing domain type of frame transactions.
+pub const DOMAIN_FRAME_TX: [u8; 4] = hex!("06000008");
+
+/// Maximum number of topics in a log.
+pub const MAX_TOPICS_PER_LOG: usize = 4;
 
 /// Flags permitted on PROOF frames.
 pub const PROOF_FLAGS_MASK: u8 = 0;

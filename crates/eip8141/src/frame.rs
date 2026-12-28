@@ -237,6 +237,12 @@ impl Frame {
         crate::ProofClaim::parse(&self.data)
     }
 
+    /// Returns the bytes the calldata floor counts for this frame, whether or not its target is
+    /// empty.
+    pub fn floor_len(&self) -> u64 {
+        (crate::FRAME_FLOOR_FIXED_LENGTH + self.data.len()) as u64
+    }
+
     /// Returns the number of proof bytes eligible for the protocol signature floor.
     pub fn protocol_signature_len(&self, sender: Address) -> u64 {
         if !self.mode.is_proof() {
